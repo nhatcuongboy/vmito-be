@@ -1,5 +1,5 @@
 import { FeeType, Prisma, SportType } from '@prisma/client';
-import { SessionsService } from './sessions.service';
+import { SessionDiscoveryService } from './services/session-discovery.service';
 
 describe('SessionsService available filters', () => {
   const createService = () => {
@@ -12,15 +12,8 @@ describe('SessionsService available filters', () => {
         count: jest.fn((_args: Prisma.SessionCountArgs) => Promise.resolve(0)),
       },
     };
-    const service = new SessionsService(
+    const service = new SessionDiscoveryService(
       prisma as never,
-      undefined as never,
-      undefined as never,
-      undefined as never,
-      undefined as never,
-      undefined as never,
-      undefined as never,
-      undefined as never,
       undefined as never,
       undefined as never
     );
@@ -131,4 +124,3 @@ describe('SessionsService available filters', () => {
     });
   });
 });
-

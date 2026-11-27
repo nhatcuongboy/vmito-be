@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { GeminiService } from '../ai/gemini.service';
 import { TaskSuggestionDto } from './dto/task-suggestion.dto';
@@ -6,6 +6,8 @@ import { Language, DEFAULT_LANGUAGE } from '../common/constants/language.enum';
 
 @Injectable()
 export class TasksService {
+  private readonly logger = new Logger(TasksService.name);
+
   constructor(
     private prisma: PrismaService,
     private geminiService: GeminiService
@@ -55,7 +57,7 @@ export class TasksService {
       }
       return [];
     } catch (error) {
-      console.error('Failed to generate tasks:', error);
+      this.logger.error('Failed to generate tasks:', error);
       return [];
     }
   }

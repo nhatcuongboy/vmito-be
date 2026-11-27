@@ -1,7 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
-import { PlayersService } from './players.service';
+import { PlayerSelfService } from './services/player-self.service';
 
-describe('PlayersService join requests', () => {
+describe('PlayerSelfService join requests', () => {
   const createService = () => {
     const prisma = {
       player: {
@@ -12,18 +12,25 @@ describe('PlayersService join requests', () => {
       session: {
         count: jest.fn(),
         findMany: jest.fn(),
+        findUnique: jest.fn().mockResolvedValue(null),
       },
+      user: { findUnique: jest.fn().mockResolvedValue(null) },
     };
     const gateway = {
       notifyEvent: jest.fn(),
       notifyUser: jest.fn(),
     };
-    const service = new PlayersService(
+    // Approvers of a session: its host (co-hosts would be listed here too).
+    const access = { recipients: jest.fn().mockResolvedValue(['host-1']) };
+    const service = new PlayerSelfService(
       prisma as never,
       gateway as never,
+      {
+        syncBadges: jest.fn(),
+        sendPushNotification: jest.fn().mockResolvedValue(undefined),
+      } as never,
       undefined as never,
-      undefined as never,
-      undefined as never
+      access as never
     );
     return { gateway, prisma, service };
   };

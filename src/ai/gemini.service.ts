@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GoogleGenAI, Schema, Type as GenAIType } from '@google/genai';
 import {
@@ -22,10 +22,9 @@ import {
   isValidLevel,
   sortLevelsByRank,
 } from '../common/constants/level.constants';
+import { VN_TIME_ZONE, VN_UTC_OFFSET } from '../common/utils/vn-time.utils';
 
 const MODEL = 'gemini-3.5-flash-lite';
-const VIETNAM_TIME_ZONE = 'Asia/Ho_Chi_Minh';
-const VIETNAM_UTC_OFFSET = '+07:00';
 const DEFAULT_MAX_PLAYERS_PER_COURT = 8;
 const VENUE_MATCH_THRESHOLD = 60;
 const GEMINI_MAX_RETRIES = 3;
@@ -322,7 +321,7 @@ const LEVEL_SHORT_NAME_MAP: Record<string, number> = {
 
 const getDatePartsInVietnam = () => {
   const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: VIETNAM_TIME_ZONE,
+    timeZone: VN_TIME_ZONE,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -383,6 +382,8 @@ When discussing player skill levels, prefer these short labels instead of raw nu
 
 @Injectable()
 export class GeminiService {
+  private readonly logger = new Logger(GeminiService.name);
+
   private ai: GoogleGenAI | null = null;
 
   constructor(
@@ -391,7 +392,7 @@ export class GeminiService {
   ) {
     const apiKey = this.configService.get<string>('GEMINI_API_KEY');
     if (!apiKey) {
-      console.warn(
+      this.logger.warn(
         'GEMINI_API_KEY not found in environment variables. AI features will be disabled.'
       );
       return;
@@ -481,7 +482,7 @@ Only use another language if the user explicitly asks you to translate, compare 
 
     const valueWithOffset = /(?:z|[+-]\d{2}:?\d{2})$/i.test(raw)
       ? raw
-      : `${raw}${VIETNAM_UTC_OFFSET}`;
+      : `${raw}${VN_UTC_OFFSET}`;
     const date = new Date(valueWithOffset);
     if (Number.isNaN(date.getTime())) return undefined;
     return date.toISOString();
@@ -912,13 +913,13 @@ Only use another language if the user explicitly asks you to translate, compare 
 
     // Only return match if score is above threshold
     if (bestMatch && bestScore >= VENUE_MATCH_THRESHOLD) {
-      console.log(
+      this.logger.log(
         `[AI] Matched venue: "${(bestMatch as VenueMatch).name}" (ID: ${(bestMatch as VenueMatch).id}) with score: ${bestScore} for extracted venue: "${extractedVenue.name}"`
       );
       return { venue: bestMatch as VenueMatch, score: bestScore };
     }
 
-    console.log(
+    this.logger.log(
       `[AI] No matching venue found for: "${extractedVenue.name}" (best score was: ${bestScore})`
     );
     return null;
@@ -938,7 +939,7 @@ Only use another language if the user explicitly asks you to translate, compare 
         if (isLastAttempt) break;
 
         const delayMs = GEMINI_INITIAL_DELAY_MS * 2 ** attempt;
-        console.warn(
+        this.logger.warn(
           `[AI] ${context} attempt ${attempt + 1} failed: ${error instanceof Error ? error.message : String(error)}. Retrying in ${delayMs}ms...`
         );
         await new Promise((resolve) => setTimeout(resolve, delayMs));
@@ -973,7 +974,7 @@ Only use another language if the user explicitly asks you to translate, compare 
     try {
       return JSON.parse(responseText) as T;
     } catch (error) {
-      console.error(`[AI] Failed to parse ${context} JSON:`, {
+      this.logger.error(`[AI] Failed to parse ${context} JSON:`, {
         error: error instanceof Error ? error.message : String(error),
         text: responseText,
       });
@@ -1073,7 +1074,7 @@ Important rules:
     try {
       rawExtracted = JSON.parse(text) as RawExtractedSession;
     } catch (error) {
-      console.error('[AI] Failed to parse extract-session JSON:', {
+      this.logger.error('[AI] Failed to parse extract-session JSON:', {
         error: error instanceof Error ? error.message : String(error),
         text,
       });
@@ -1242,7 +1243,7 @@ Strict rules:
         entries?: RawExtractedScheduleEntry[];
       };
     } catch (error) {
-      console.error('[AI] Failed to parse extract-schedule JSON:', {
+      this.logger.error('[AI] Failed to parse extract-schedule JSON:', {
         error: error instanceof Error ? error.message : String(error),
         text: responseText,
       });
@@ -1387,6 +1388,7 @@ Strict rules:
       message: lastMessage.content,
     });
 
+    const logger = this.logger;
     const encoder = new TextEncoder();
     return new ReadableStream<Uint8Array>({
       async start(controller) {
@@ -1396,7 +1398,7 @@ Strict rules:
             if (text) controller.enqueue(encoder.encode(text));
           }
         } catch (err) {
-          console.error('Gemini stream error:', err);
+          logger.error('Gemini stream error:', err);
         } finally {
           controller.close();
         }

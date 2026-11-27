@@ -1,6 +1,15 @@
 import { Module } from '@nestjs/common';
 import { ClubsController } from './clubs.controller';
 import { ClubsService } from './clubs.service';
+import { ClubAccessService } from './services/club-access.service';
+import { ClubDiscoveryService } from './services/club-discovery.service';
+import { ClubReadService } from './services/club-read.service';
+import { ClubUserService } from './services/club-user.service';
+import { ClubJoinRequestsService } from './services/club-join-requests.service';
+import { ClubMembersService } from './services/club-members.service';
+import { ClubFeesService } from './services/club-fees.service';
+import { ClubAnnouncementsService } from './services/club-announcements.service';
+import { ClubModerationService } from './services/club-moderation.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AuthModule } from '../auth/auth.module';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -18,7 +27,18 @@ import { RecommendationsModule } from '../recommendations/recommendations.module
     RecommendationsModule,
   ],
   controllers: [ClubsController],
-  providers: [ClubsService],
+  providers: [
+    ClubsService,
+    ClubAccessService,
+    ClubDiscoveryService,
+    ClubReadService,
+    ClubUserService,
+    ClubJoinRequestsService,
+    ClubMembersService,
+    ClubFeesService,
+    ClubAnnouncementsService,
+    ClubModerationService,
+  ],
   exports: [ClubsService],
 })
 export class ClubsModule {}

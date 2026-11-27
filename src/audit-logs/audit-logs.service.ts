@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogAction, Prisma } from '@prisma/client';
 import { QueryAuditLogsDto } from './dto/query-audit-logs.dto';
@@ -23,6 +23,8 @@ export interface CreateAuditLogInput {
 
 @Injectable()
 export class AuditLogsService {
+  private readonly logger = new Logger(AuditLogsService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   /**
@@ -39,7 +41,7 @@ export class AuditLogsService {
       });
     } catch (error) {
       // Log to console but never throw — audit logging must not break the app.
-      console.error('[AuditLogsService] Failed to write audit log:', error);
+      this.logger.error('[AuditLogsService] Failed to write audit log:', error);
       return null;
     }
   }
@@ -49,7 +51,18 @@ export class AuditLogsService {
    * Admin-only — caller must enforce access control.
    */
   async findAll(query: QueryAuditLogsDto) {
-    const { action, userId, entity, entityId, search, statusCode, fromDate, toDate, page = 1, limit = 20 } = query;
+    const {
+      action,
+      userId,
+      entity,
+      entityId,
+      search,
+      statusCode,
+      fromDate,
+      toDate,
+      page = 1,
+      limit = 20,
+    } = query;
 
     const where: Prisma.AuditLogWhereInput = {};
 
@@ -61,8 +74,10 @@ export class AuditLogsService {
 
     if (fromDate || toDate) {
       where.createdAt = {};
-      if (fromDate) (where.createdAt as Prisma.DateTimeFilter).gte = new Date(fromDate);
-      if (toDate) (where.createdAt as Prisma.DateTimeFilter).lte = new Date(toDate);
+      if (fromDate)
+        (where.createdAt as Prisma.DateTimeFilter).gte = new Date(fromDate);
+      if (toDate)
+        (where.createdAt as Prisma.DateTimeFilter).lte = new Date(toDate);
     }
 
     if (search) {

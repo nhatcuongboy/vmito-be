@@ -4,6 +4,7 @@ import {
   ConflictException,
   BadRequestException,
   NotFoundException,
+  Logger,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -98,12 +99,14 @@ interface UserWithoutPassword {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private prisma: PrismaService,
     private jwtService: JwtService,
     private configService: ConfigService,
     private mailService: MailService,
-    private auditLogsService: AuditLogsService,
+    private auditLogsService: AuditLogsService
   ) {}
 
   async validateUser(
@@ -611,7 +614,7 @@ export class AuthService {
       ) {
         throw error;
       }
-      console.error('Google One Tap verification error:', error);
+      this.logger.error('Google One Tap verification error:', error);
       throw new UnauthorizedException('Invalid Google ID token');
     }
   }
@@ -1046,7 +1049,10 @@ export class AuthService {
    * Write an audit log entry for a login event. Safe to call from controllers
    * after a successful OAuth or email/password login.
    */
-  logLogin(user: { id: string; email: string; name: string }, provider?: string) {
+  logLogin(
+    user: { id: string; email: string; name: string },
+    provider?: string
+  ) {
     this.auditLogsService.create({
       action: 'LOGIN',
       userId: user.id,

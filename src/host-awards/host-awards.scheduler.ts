@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { VN_TIME_ZONE } from '../common/utils/vn-time.utils';
 import { PrismaService } from '../prisma/prisma.service';
 import { resolvePeriodRange } from '../points/points.constants';
 import { HostAwardsService } from './host-awards.service';
@@ -18,7 +19,7 @@ export class HostAwardsScheduler {
    * refreshing last month until its finalize day, when the snapshot moves to
    * PENDING_REVIEW and waits for an admin (no more automatic recomputes).
    */
-  @Cron('0 3 * * *', { timeZone: 'Asia/Ho_Chi_Minh' })
+  @Cron('0 3 * * *', { timeZone: VN_TIME_ZONE })
   async refresh() {
     const now = new Date();
     const current = resolvePeriodRange('month', undefined, now);

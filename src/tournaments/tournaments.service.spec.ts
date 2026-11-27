@@ -2,6 +2,12 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { NotFoundException } from '@nestjs/common';
 import { TournamentsService } from './tournaments.service';
+import { TournamentCommonService } from './services/tournament-common.service';
+import { TournamentDiscoveryService } from './services/tournament-discovery.service';
+import { TournamentQueryService } from './services/tournament-query.service';
+import { TournamentDuplicationService } from './services/tournament-duplication.service';
+import { TournamentVenuesService } from './services/tournament-venues.service';
+import { TournamentParticipantsService } from './services/tournament-participants.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { TournamentAccessService } from '../common/tournament-access/tournament-access.service';
 import { ScheduleService } from './services/schedule.service';
@@ -64,6 +70,12 @@ describe('TournamentsService venue sync', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TournamentsService,
+        TournamentCommonService,
+        TournamentDiscoveryService,
+        TournamentQueryService,
+        TournamentDuplicationService,
+        TournamentVenuesService,
+        TournamentParticipantsService,
         { provide: PrismaService, useValue: prisma },
         {
           provide: TournamentAccessService,
@@ -144,7 +156,8 @@ describe('TournamentsService venue sync', () => {
 
     it('short-circuits when an authenticated favorite filter has no matches', async () => {
       const getFavoritedTargetIds = jest.fn().mockResolvedValue([]);
-      (service as any).favoritesService = { getFavoritedTargetIds };
+      // findAll lives in TournamentDiscoveryService behind the facade.
+      (service as any).discovery.favoritesService = { getFavoritedTargetIds };
 
       await expect(
         service.findAll({ favoriteOnly: true }, 'user-1')
@@ -872,7 +885,9 @@ describe('TournamentsService venue sync', () => {
       );
       // Invariant check after the copy loop finds the already-copied row.
       prisma.tournamentVenue.findFirst.mockResolvedValue({ id: 'n-v1' });
-      jest.spyOn(service, 'findOne').mockResolvedValue({ id: 'nt1' } as any);
+      jest
+        .spyOn((service as any).query, 'findOne')
+        .mockResolvedValue({ id: 'nt1' } as any);
     });
 
     it('carries the primary venueId and copies inline fields when copying venues', async () => {

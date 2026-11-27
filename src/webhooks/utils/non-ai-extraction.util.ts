@@ -2,9 +2,8 @@ import { SportType } from '@prisma/client';
 import { ExtractedSessionDto } from '../../ai/dto/extract-session.dto';
 import { SPORT_DETECTION_KEYWORDS } from '../../common/utils/sport.utils';
 import { removeVietnameseTones } from '../../common/utils/string.utils';
+import { VN_TIME_ZONE, VN_UTC_OFFSET } from '../../common/utils/vn-time.utils';
 
-const VIETNAM_TIME_ZONE = 'Asia/Ho_Chi_Minh';
-const VIETNAM_UTC_OFFSET = '+07:00';
 const MAX_DESCRIPTION_LENGTH = 2000;
 const MAX_LOCATION_LENGTH = 80;
 
@@ -98,7 +97,7 @@ const getVietnamToday = (): {
   day: number;
 } => {
   const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: VIETNAM_TIME_ZONE,
+    timeZone: VN_TIME_ZONE,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -131,7 +130,7 @@ const toVietnamIso = (
   ) {
     return undefined;
   }
-  const iso = `${year}-${pad(month)}-${pad(day)}T${pad(hour)}:${pad(minute)}:00${VIETNAM_UTC_OFFSET}`;
+  const iso = `${year}-${pad(month)}-${pad(day)}T${pad(hour)}:${pad(minute)}:00${VN_UTC_OFFSET}`;
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 };

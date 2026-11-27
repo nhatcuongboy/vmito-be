@@ -1193,7 +1193,7 @@ export class CourtsService {
 
     // Use AI-powered suggestions if requested (doubles only)
     if (useAi && !isSingles) {
-      console.log(
+      this.logger.log(
         '[AI Suggestion] useAi=true, attempting AI-powered suggestions...'
       );
       try {
@@ -1201,10 +1201,13 @@ export class CourtsService {
           waitingPlayers,
           language || DEFAULT_LANGUAGE
         );
-        console.log('[AI Suggestion] Success! aiReason:', aiResult.aiReason);
+        this.logger.log(
+          '[AI Suggestion] Success! aiReason:',
+          aiResult.aiReason
+        );
         return aiResult;
       } catch (error) {
-        console.error(
+        this.logger.error(
           '[AI Suggestion] Failed, falling back to standard algorithm:',
           error
         );

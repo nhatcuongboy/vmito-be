@@ -1,3 +1,4 @@
+import { VN_OFFSET_MS } from '../../common/utils/vn-time.utils';
 import { RANKED } from './ranked.constants';
 
 /**
@@ -53,9 +54,6 @@ export function cappedPoints(
   const room = Math.max(0, RANKED.dailyCapPoints - earnedTodayBefore);
   return Math.max(0, Math.min(raw, room));
 }
-
-// Vietnam has no DST, so a fixed +7 offset is safe (same as points.constants).
-const VN_OFFSET_MS = 7 * 3_600_000;
 
 /** UTC instants bounding the Vietnam calendar day containing `at`. */
 export function vnDayRange(at: Date): { start: Date; end: Date } {

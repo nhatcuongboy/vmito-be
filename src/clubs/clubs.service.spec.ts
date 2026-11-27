@@ -1,12 +1,11 @@
-import { ClubsService } from './clubs.service';
+import { ClubDiscoveryService } from './services/club-discovery.service';
+import { ClubAccessService } from './services/club-access.service';
 import type { BrowseClubsDto } from './dto/browse-clubs.dto';
 import type { PrismaService } from '../prisma/prisma.service';
-import type { NotificationsService } from '../notifications/notifications.service';
 import type { FavoritesService } from '../favorites/favorites.service';
-import type { ActivityFeedService } from '../activities/activity-feed.service';
 import type { Prisma } from '@prisma/client';
 
-describe('ClubsService.browsePublicClubs filters', () => {
+describe('ClubDiscoveryService.browsePublicClubs filters', () => {
   // Runs browsePublicClubs against a stub Prisma and returns the `where`
   // clause it built, so each case only has to assert on the AND conditions
   // its own query params are expected to add.
@@ -18,11 +17,11 @@ describe('ClubsService.browsePublicClubs filters', () => {
     const prisma = {
       club: { findMany, count },
     } as unknown as PrismaService;
-    const service = new ClubsService(
+    const service = new ClubDiscoveryService(
       prisma,
-      {} as NotificationsService,
       {} as FavoritesService,
-      {} as ActivityFeedService
+      undefined as never,
+      new ClubAccessService(prisma)
     );
 
     await service.browsePublicClubs(query as BrowseClubsDto);

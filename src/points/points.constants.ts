@@ -1,4 +1,8 @@
 import { PointReason, RankingTier } from '@prisma/client';
+import {
+  fromVietnamWallClock,
+  toVietnamWallClock,
+} from '../common/utils/vn-time.utils';
 
 // Scoring rules (user-approved). Tune here, then re-run backfill if needed.
 export const POINT_VALUES: Record<PointReason, number> = {
@@ -78,10 +82,8 @@ export type LeaderboardPeriod = 'week' | 'month' | 'season' | 'year' | 'all';
 export const SEASON_MONTHS = 3;
 
 // Vietnam has no DST, so a fixed +7 offset is safe.
-const VN_UTC_OFFSET_MS = 7 * 3_600_000;
-
-const toVn = (utc: Date) => new Date(utc.getTime() + VN_UTC_OFFSET_MS);
-const toUtc = (vn: Date) => new Date(vn.getTime() - VN_UTC_OFFSET_MS);
+const toVn = toVietnamWallClock;
+const toUtc = fromVietnamWallClock;
 const vnDate = (year: number, month: number, day: number) =>
   new Date(Date.UTC(year, month, day));
 

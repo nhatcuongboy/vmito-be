@@ -1,37 +1,14 @@
 import { Gender } from '@prisma/client';
 import { getLevelDistance } from '../common/constants/level.constants';
+import { haversineKm } from '../common/utils/geo.utils';
+import { toVietnamDayHour } from '../common/utils/vn-time.utils';
 import {
   Recommendation,
   RecommendationReason,
   UserRecommendationContext,
 } from './recommendation.types';
 
-const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
-
-/**
- * Weekday (0 = Sunday) and hour in Vietnam time (UTC+7, no DST).
- * Date#getDay/getHours follow the server timezone, which is UTC in
- * production.
- */
-export function toVietnamDayHour(date: Date): { day: number; hour: number } {
-  const vn = new Date(date.getTime() + VN_OFFSET_MS);
-  return { day: vn.getUTCDay(), hour: vn.getUTCHours() };
-}
-
-export function haversineKm(
-  lat1: number,
-  lng1: number,
-  lat2: number,
-  lng2: number
-): number {
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
+export { toVietnamDayHour };
 
 /** Lowercased, accent-free, without "quận/huyện/phường" prefixes. */
 export function normalizeArea(value: string | null | undefined): string {
