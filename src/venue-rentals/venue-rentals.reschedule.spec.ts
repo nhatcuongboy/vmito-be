@@ -6,8 +6,8 @@ import {
   VenueRentalStatus,
 } from '@prisma/client';
 import { subtractRanges } from './venue-courts.service';
-import { VenueRentalPaymentsService } from './venue-rental-payments.service';
-import { VenueRentalsService } from './venue-rentals.service';
+import { buildVenueRentalPaymentsService } from './testing/build-venue-rental-payments-service';
+import { buildVenueRentalsService } from './testing/build-venue-rentals-service';
 
 const at = (time: string) => new Date(`2030-01-01T${time}:00.000Z`);
 
@@ -51,7 +51,7 @@ describe('VenueRentalPaymentsService.settleReschedule', () => {
     },
     venueRentalEvent: { create: jest.fn() },
   });
-  const service = new VenueRentalPaymentsService(
+  const { service } = buildVenueRentalPaymentsService(
     {} as never,
     {} as never,
     {} as never
@@ -164,7 +164,7 @@ describe('VenueRentalsService.reschedule', () => {
       breakdown: [],
     }),
   };
-  const service = new VenueRentalsService(
+  const { service } = buildVenueRentalsService(
     prisma as never,
     pricing as never,
     access as never,

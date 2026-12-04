@@ -1,12 +1,16 @@
 import { VenueRentalAllocationStatus } from '@prisma/client';
-import { VenueCourtsService } from './venue-courts.service';
+import { buildVenueCourtsService } from './testing/build-venue-courts-service';
 
 describe('VenueCourtsService.releaseRequesterQuoteHolds', () => {
   const tx = {
     venueRentalQuote: { findMany: jest.fn(), updateMany: jest.fn() },
     venueRentalCourtAllocation: { updateMany: jest.fn() },
   };
-  const service = new VenueCourtsService({} as never, {} as never, {} as never);
+  const { service } = buildVenueCourtsService(
+    {} as never,
+    {} as never,
+    {} as never
+  );
 
   beforeEach(() => jest.clearAllMocks());
 

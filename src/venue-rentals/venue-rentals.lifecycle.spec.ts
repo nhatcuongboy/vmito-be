@@ -1,5 +1,5 @@
 import { VenueRentalStatus } from '@prisma/client';
-import { VenueRentalsService } from './venue-rentals.service';
+import { buildVenueRentalsService } from './testing/build-venue-rentals-service';
 
 describe('VenueRentalsService.processLifecycle — stale requests', () => {
   const tx = {
@@ -20,7 +20,7 @@ describe('VenueRentalsService.processLifecycle — stale requests', () => {
     releaseExpiredHolds: jest.fn(),
     releaseRequestAllocations: jest.fn(),
   };
-  const service = new VenueRentalsService(
+  const { service } = buildVenueRentalsService(
     prisma as never,
     {} as never,
     {} as never,

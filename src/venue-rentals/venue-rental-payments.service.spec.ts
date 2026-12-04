@@ -10,8 +10,8 @@ import { ConflictException } from '@nestjs/common';
 import {
   calculateRentalDeposit,
   calculateRentalRefund,
-  VenueRentalPaymentsService,
 } from './venue-rental-payments.service';
+import { buildVenueRentalPaymentsService } from './testing/build-venue-rental-payments-service';
 
 describe('venue rental payment calculations', () => {
   it('rounds percentage deposits up to one VND', () => {
@@ -94,7 +94,7 @@ describe('VenueRentalPaymentsService snapshot', () => {
         findUnique: jest.fn().mockResolvedValue(settings),
       },
     };
-    const service = new VenueRentalPaymentsService(
+    const { service } = buildVenueRentalPaymentsService(
       {} as never,
       {} as never,
       {} as never
@@ -171,7 +171,7 @@ describe('VenueRentalPaymentsService transaction safety', () => {
     };
     const access = { assertManager: jest.fn().mockResolvedValue(undefined) };
     const notifications = { createForUser: jest.fn().mockResolvedValue({}) };
-    const service = new VenueRentalPaymentsService(
+    const { service } = buildVenueRentalPaymentsService(
       prisma as never,
       access as never,
       notifications as never
@@ -252,7 +252,7 @@ describe('VenueRentalPaymentsService transaction safety', () => {
       ),
     };
     const notifications = { createForUser: jest.fn().mockResolvedValue({}) };
-    const service = new VenueRentalPaymentsService(
+    const { service } = buildVenueRentalPaymentsService(
       prisma as never,
       {} as never,
       notifications as never
@@ -286,7 +286,7 @@ describe('VenueRentalPaymentsService transaction safety', () => {
       },
       venueManager: { findMany: jest.fn().mockResolvedValue([]) },
     };
-    const service = new VenueRentalPaymentsService(
+    const { service } = buildVenueRentalPaymentsService(
       prisma as never,
       {} as never,
       { createForUser: jest.fn().mockResolvedValue({}) } as never
