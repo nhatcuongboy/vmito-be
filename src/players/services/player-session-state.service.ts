@@ -211,6 +211,7 @@ export class PlayerSessionStateService {
       level?: number | null;
       levelDescription?: string;
       desire?: string;
+      phone?: string | null;
       status?: PlayerStatus;
       preFilledByHost?: boolean;
       confirmedByPlayer?: boolean;
@@ -273,6 +274,13 @@ export class PlayerSessionStateService {
         levelDescription:
           updateData.levelDescription ?? existingPlayer.levelDescription,
         desire: updateData.desire ?? existingPlayer.desire,
+        // The host edit form sends null to clear the number; omitting the key
+        // keeps it. This field used to be dropped, so edits never saved a
+        // phone added after registration.
+        phone:
+          updateData.phone !== undefined
+            ? updateData.phone?.trim() || null
+            : existingPlayer.phone,
         status: updateData.status ?? existingPlayer.status,
         preFilledByHost:
           updateData.preFilledByHost !== undefined
@@ -295,6 +303,15 @@ export class PlayerSessionStateService {
 
     // Recalculate payment
     await this.feeService.recalculatePlayerPayment(sessionId, playerId);
+
+    // Co-hosts and other open screens refetch on this, like the other
+    // player mutations; without it a host edit stayed invisible elsewhere
+    // until the next resume.
+    this.sessionsGateway.notifyEvent(
+      sessionId,
+      SessionEventType.PLAYER_UPDATED,
+      { playerId }
+    );
 
     return updatedPlayer;
   }
