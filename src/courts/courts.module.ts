@@ -8,6 +8,11 @@ import { SessionAccessModule } from '../common/session-access/session-access.mod
 import { PointsModule } from '../points/points.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 
+import { CourtCallsService } from './services/court-calls.service';
+import { CourtSelectionService } from './services/court-selection.service';
+import { CourtPreSelectionService } from './services/court-pre-selection.service';
+import { CourtMatchService } from './services/court-match.service';
+import { CourtSuggestionsService } from './services/court-suggestions.service';
 @Module({
   imports: [
     PrismaModule,
@@ -18,7 +23,14 @@ import { NotificationsModule } from '../notifications/notifications.module';
     NotificationsModule,
   ],
   controllers: [CourtsController],
-  providers: [CourtsService],
+  providers: [
+    CourtsService,
+    CourtCallsService,
+    CourtSelectionService,
+    CourtPreSelectionService,
+    CourtMatchService,
+    CourtSuggestionsService,
+  ],
   exports: [CourtsService],
 })
 export class CourtsModule {}
