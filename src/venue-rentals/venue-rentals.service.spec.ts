@@ -1,9 +1,9 @@
 import { ConflictException } from '@nestjs/common';
 import { VenueRentalStatus } from '@prisma/client';
-import { VenueRentalsService } from './venue-rentals.service';
+import { buildVenueRentalsService } from './testing/build-venue-rentals-service';
 
 describe('VenueRentalsService capacity calculation', () => {
-  const service = new VenueRentalsService(
+  const { core } = buildVenueRentalsService(
     {} as never,
     {} as never,
     {} as never,
@@ -24,7 +24,7 @@ describe('VenueRentalsService capacity calculation', () => {
   ) => number;
   const calculator: CapacityCalculator = (rentals, start, end, requested) =>
     (
-      service as unknown as { maxConcurrentCourts: CapacityCalculator }
+      core as unknown as { maxConcurrentCourts: CapacityCalculator }
     ).maxConcurrentCourts(rentals, start, end, requested);
 
   it('finds the peak across partially overlapping rentals', () => {
@@ -97,7 +97,7 @@ describe('VenueRentalsService workflow', () => {
   const access = { assertManager: jest.fn() };
   const notifications = { createForUser: jest.fn() };
   const courts = { releaseExpiredHolds: jest.fn() };
-  const service = new VenueRentalsService(
+  const { service, core } = buildVenueRentalsService(
     prisma as never,
     {} as never,
     access as never,
@@ -109,7 +109,7 @@ describe('VenueRentalsService workflow', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it('rejects approval outside the pending state', async () => {
-    jest.spyOn(service as never, 'getRequest').mockResolvedValueOnce({
+    jest.spyOn(core, 'getRequest').mockResolvedValueOnce({
       venueId: 'venue-1',
       status: VenueRentalStatus.CONFIRMED,
     } as never);

@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "vmito-be", "runtimeExecutable": "pnpm", "runtimeArgs": ["start:dev"], "port": 3001 },
+    { "name": "be-old", "cwd": "/private/tmp/claude-1826237085/s/411262184148/scratchpad/old", "runtimeExecutable": "node", "runtimeArgs": ["dist/src/main"], "port": 3002 }
+  ]
+}

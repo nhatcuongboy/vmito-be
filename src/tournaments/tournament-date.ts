@@ -1,20 +1,11 @@
-const VIETNAM_OFFSET_MS = 7 * 60 * 60 * 1000;
+import { getVietnamTodayDate } from '../common/utils/vn-time.utils';
 
 /**
- * Tournament dates are date-only values stored at UTC midnight. Return today's
- * Vietnam calendar date using that same representation so database comparisons
- * do not expire a tournament during its final day.
+ * Tournament dates are date-only values stored at UTC midnight, so comparing
+ * against today's Vietnam date in that same representation keeps a tournament
+ * from expiring during its final day.
  */
-export const getVietnamTodayDate = (now = new Date()): Date => {
-  const vietnamNow = new Date(now.getTime() + VIETNAM_OFFSET_MS);
-  return new Date(
-    Date.UTC(
-      vietnamNow.getUTCFullYear(),
-      vietnamNow.getUTCMonth(),
-      vietnamNow.getUTCDate()
-    )
-  );
-};
+export { getVietnamTodayDate };
 
 export const isTournamentDateExpired = (
   endDate: Date,

@@ -1,4 +1,8 @@
 import { GeminiService } from './gemini.service';
+import { GeminiClientService } from './gemini/gemini-client.service';
+import { GeminiVenueMatcherService } from './gemini/gemini-venue-matcher.service';
+import { GeminiSessionExtractionService } from './gemini/gemini-session-extraction.service';
+import { GeminiScheduleExtractionService } from './gemini/gemini-schedule-extraction.service';
 import { Language } from '../common/constants/language.enum';
 
 const getDatePartsInVietnam = () => {
@@ -54,13 +58,19 @@ describe('GeminiService.extractSessionFromArticle', () => {
     generateContent = jest.fn();
     venueFindMany = jest.fn().mockResolvedValue([]);
 
+    const prisma = { venue: { findMany: venueFindMany } } as never;
+    const client = new GeminiClientService({
+      get: jest.fn().mockReturnValue('test-api-key'),
+    } as never);
+    client.ai = { models: { generateContent } } as never;
     service = new GeminiService(
-      { get: jest.fn().mockReturnValue('test-api-key') } as never,
-      { venue: { findMany: venueFindMany } } as never
+      client,
+      new GeminiSessionExtractionService(
+        client,
+        new GeminiVenueMatcherService(prisma)
+      ),
+      new GeminiScheduleExtractionService(prisma, client)
     );
-    (service as unknown as { ai: unknown }).ai = {
-      models: { generateContent },
-    };
   });
 
   it('extracts Session.location separately from structured venue', async () => {

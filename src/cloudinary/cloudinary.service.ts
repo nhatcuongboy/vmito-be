@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   v2 as cloudinary,
@@ -18,6 +18,8 @@ export interface CloudinaryUploadResult {
 
 @Injectable()
 export class CloudinaryService {
+  private readonly logger = new Logger(CloudinaryService.name);
+
   constructor(private configService: ConfigService) {
     const cloudinaryUrl = this.configService.get<string>('CLOUDINARY_URL');
 
@@ -192,7 +194,7 @@ export class CloudinaryService {
     try {
       await cloudinary.uploader.destroy(publicId);
     } catch (error) {
-      console.error('Failed to delete image from Cloudinary:', error);
+      this.logger.error('Failed to delete image from Cloudinary:', error);
     }
   }
 
@@ -200,7 +202,7 @@ export class CloudinaryService {
     try {
       await cloudinary.api.delete_resources(publicIds);
     } catch (error) {
-      console.error('Failed to delete images from Cloudinary:', error);
+      this.logger.error('Failed to delete images from Cloudinary:', error);
     }
   }
 

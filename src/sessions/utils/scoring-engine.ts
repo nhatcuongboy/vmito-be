@@ -10,6 +10,7 @@
  * - Available slots (10%)
  */
 
+import { distanceKm } from '../../common/utils/geo.utils';
 import { getLevelDistance } from '../../common/constants/level.constants';
 
 interface SessionForScoring {
@@ -312,7 +313,7 @@ export class ScoringEngine {
 
   /**
    * Haversine formula to calculate distance between two lat/lng points in kilometers
-   * (Reused from existing SessionsService implementation)
+   * (delegates to the shared geo helper)
    *
    * @param lat1 - Latitude of first point
    * @param lng1 - Longitude of first point
@@ -326,29 +327,6 @@ export class ScoringEngine {
     lat2: number,
     lng2: number
   ): number {
-    const R = 6371; // Earth's radius in kilometers
-    const dLat = this.toRad(lat2 - lat1);
-    const dLng = this.toRad(lng2 - lng1);
-
-    const a =
-      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-      Math.cos(this.toRad(lat1)) *
-        Math.cos(this.toRad(lat2)) *
-        Math.sin(dLng / 2) *
-        Math.sin(dLng / 2);
-
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    const distance = R * c;
-
-    return Math.round(distance * 10) / 10; // Round to 1 decimal place
-  }
-
-  /**
-   * Convert degrees to radians
-   * @param degrees - Angle in degrees
-   * @returns Angle in radians
-   */
-  private static toRad(degrees: number): number {
-    return degrees * (Math.PI / 180);
+    return distanceKm(lat1, lng1, lat2, lng2);
   }
 }

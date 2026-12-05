@@ -3,6 +3,12 @@ import { TournamentsController } from './tournaments.controller';
 import { TournamentPlayersController } from './tournament-players.controller';
 import { TournamentPairsController } from './tournament-pairs.controller';
 import { TournamentsService } from './tournaments.service';
+import { TournamentCommonService } from './services/tournament-common.service';
+import { TournamentDiscoveryService } from './services/tournament-discovery.service';
+import { TournamentQueryService } from './services/tournament-query.service';
+import { TournamentDuplicationService } from './services/tournament-duplication.service';
+import { TournamentVenuesService } from './services/tournament-venues.service';
+import { TournamentParticipantsService } from './services/tournament-participants.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { CategoriesModule } from '../categories/categories.module';
 import { TournamentAccessModule } from '../common/tournament-access/tournament-access.module';
@@ -39,6 +45,12 @@ import { RecommendationsModule } from '../recommendations/recommendations.module
   ],
   providers: [
     TournamentsService,
+    TournamentCommonService,
+    TournamentDiscoveryService,
+    TournamentQueryService,
+    TournamentDuplicationService,
+    TournamentVenuesService,
+    TournamentParticipantsService,
     ScheduleGeneratorService,
     ScheduleValidationService,
     ScheduleAlgorithmService,

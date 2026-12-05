@@ -1,3 +1,4 @@
+import { toVietnamWallClock } from '../common/utils/vn-time.utils';
 import { DAY_MS, MINUTE_MS, QUALIFICATION } from './host-awards.constants';
 import {
   AwardMatch,
@@ -25,14 +26,12 @@ export interface SessionVerdict {
   weight: number;
 }
 
-const VN_UTC_OFFSET_MS = 7 * 3_600_000;
-
 export const minutesBetween = (start: Date, end: Date) =>
   (end.getTime() - start.getTime()) / MINUTE_MS;
 
 /** Calendar day in Vietnam time, e.g. "2026-10-17". */
 export const vnDayKey = (date: Date) =>
-  new Date(date.getTime() + VN_UTC_OFFSET_MS).toISOString().slice(0, 10);
+  toVietnamWallClock(date).toISOString().slice(0, 10);
 
 /** A match that really happened: finished and long enough to be a game. */
 export function isRealMatch(match: AwardMatch): boolean {

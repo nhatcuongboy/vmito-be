@@ -7,6 +7,7 @@ import {
   HttpException,
   HttpStatus,
   Request,
+  Logger,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -45,6 +46,8 @@ interface AuthenticatedRequest {
 @Controller('ai')
 @UseGuards(JwtAuthGuard)
 export class AiController {
+  private readonly logger = new Logger(AiController.name);
+
   constructor(
     private readonly geminiService: GeminiService,
     private readonly priceRulesExtraction: PriceRulesExtractionService,
@@ -150,7 +153,7 @@ export class AiController {
 
       await pump();
     } catch (error) {
-      console.error('AI chat error:', error);
+      this.logger.error('AI chat error:', error);
       if (!res.headersSent) {
         throw new HttpException(
           'Failed to process AI request',

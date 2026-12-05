@@ -14,6 +14,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ActivityFeedService } from '../activities/activity-feed.service';
 import { FavoritesService } from '../favorites/favorites.service';
 import { VALID_LEVELS } from '../common/constants/level.constants';
+import { distanceKm } from '../common/utils/geo.utils';
 import {
   generateSlug,
   removeVietnameseTones,
@@ -674,15 +675,6 @@ export class ClassesService {
       lng2 == null
     )
       return null;
-    const radians = (value: number) => (value * Math.PI) / 180;
-    const a =
-      Math.sin(radians(lat2 - lat1) / 2) ** 2 +
-      Math.cos(radians(lat1)) *
-        Math.cos(radians(lat2)) *
-        Math.sin(radians(lng2 - lng1) / 2) ** 2;
-    return (
-      Math.round(6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 10) /
-      10
-    );
+    return distanceKm(lat1, lng1, lat2, lng2);
   }
 }

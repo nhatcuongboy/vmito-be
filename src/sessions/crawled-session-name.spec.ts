@@ -1,4 +1,4 @@
-import { SessionsService } from './sessions.service';
+import { CrawledSessionService } from './services/crawled-session.service';
 import { ExtractedSessionDto } from '../ai/dto/extract-session.dto';
 
 describe('SessionsService crawled session names', () => {
@@ -7,21 +7,13 @@ describe('SessionsService crawled session names', () => {
       findFirst: jest.fn().mockResolvedValue(null),
       create: jest.fn().mockResolvedValue({ id: 'session-1' }),
     };
-    const service = new SessionsService(
+    const service = new CrawledSessionService(
       {
         session,
         user: { findUnique: jest.fn().mockResolvedValue({ id: 'crawler' }) },
         venue: { findUnique: jest.fn() },
       } as never,
-      { get: jest.fn().mockReturnValue('crawler') } as never,
-      undefined as never,
-      undefined as never,
-      undefined as never,
-      undefined as never,
-      undefined as never,
-      undefined as never,
-      undefined as never,
-      undefined as never
+      { get: jest.fn().mockReturnValue('crawler') } as never
     );
     const extracted: ExtractedSessionDto = {
       isRecruitmentPost: true,

@@ -102,7 +102,8 @@ export class UpdatePlayerInSessionDto {
   user?: unknown;
 
   @IsOptional()
-  phone?: string;
+  @IsString()
+  phone?: string | null;
 
   @IsOptional()
   isJoined?: boolean;

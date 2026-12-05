@@ -12,6 +12,12 @@ import { VenueAccessService } from './venue-access.service';
 import { VenuePriceImportService } from './venue-price-import.service';
 import { VenuePriceImportController } from './venue-price-import.controller';
 
+import { VenueRecommendationsService } from './services/venue-recommendations.service';
+import { VenueSearchService } from './services/venue-search.service';
+import { VenuePriceBooksService } from './services/venue-price-books.service';
+import { VenueManagersService } from './services/venue-managers.service';
+import { VenueWriteService } from './services/venue-write.service';
+
 @Module({
   imports: [
     PrismaModule,
@@ -22,6 +28,11 @@ import { VenuePriceImportController } from './venue-price-import.controller';
   controllers: [VenuesController, VenuePriceImportController],
   providers: [
     VenuesService,
+    VenueRecommendationsService,
+    VenueSearchService,
+    VenuePriceBooksService,
+    VenueManagersService,
+    VenueWriteService,
     AddressMappingService,
     VenueAddressMigrationService,
     VenuePricingService,

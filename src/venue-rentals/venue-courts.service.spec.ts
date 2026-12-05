@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { VenueCourtStatus, VenueRentalSelectionMode } from '@prisma/client';
-import { VenueCourtsService } from './venue-courts.service';
+import { buildVenueCourtsService } from './testing/build-venue-courts-service';
 
 describe('VenueCourtsService', () => {
   const prisma = {
@@ -11,7 +11,7 @@ describe('VenueCourtsService', () => {
     validateTimeRange: jest.fn(),
     getLocalDateKey: jest.fn(),
   };
-  const service = new VenueCourtsService(
+  const { service, setup, holds } = buildVenueCourtsService(
     prisma as never,
     {} as never,
     pricing as never
@@ -28,7 +28,7 @@ describe('VenueCourtsService', () => {
   it('rejects overlapping weekly operating periods', () => {
     expect(() =>
       (
-        service as unknown as {
+        setup as unknown as {
           validatePeriods: (
             periods: Array<{
               dayOfWeek: number;
@@ -57,7 +57,7 @@ describe('VenueCourtsService', () => {
     };
     await expect(
       (
-        service as unknown as {
+        holds as unknown as {
           resolveCourts: (
             client: unknown,
             input: {

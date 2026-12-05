@@ -1,0 +1,116 @@
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../../prisma/prisma.service';
+import { MATCH_SCORING_INCLUDE } from '../scoring/match-include';
+import {
+  ManageScope,
+  TournamentAccessService,
+} from '../../common/tournament-access/tournament-access.service';
+
+/**
+ * Lookups shared by every category sub-service: ownership-checked reads of a
+ * category or match, the scoring-authorized match read (host, admin, assigned
+ * referee or RESULTS manager), and tournament-wide match numbering.
+ */
+@Injectable()
+export class CategoryAccessService {
+  constructor(
+    private prisma: PrismaService,
+    private access: TournamentAccessService
+  ) {}
+
+  async getNextTournamentMatchNumber(
+    tournamentId: string,
+    db: Pick<Prisma.TransactionClient, 'categoryMatch'> = this.prisma
+  ): Promise<number> {
+    const tournamentMatchMax = await db.categoryMatch.aggregate({
+      where: { category: { tournamentId } },
+      _max: { matchNumber: true },
+    });
+    return (tournamentMatchMax._max.matchNumber ?? 0) + 1;
+  }
+
+  async getCategoryWithOwnership(
+    categoryId: string,
+    userId: string,
+    role: string | undefined,
+    scope: ManageScope
+  ) {
+    const category = await this.prisma.category.findUnique({
+      where: { id: categoryId },
+      include: { tournament: { select: { hostId: true } } },
+    });
+    if (!category) throw new NotFoundException('Category not found');
+    await this.access.assertManageAccess({
+      tournamentId: category.tournamentId,
+      hostId: category.tournament.hostId,
+      userId,
+      role,
+      scope,
+    });
+    return category;
+  }
+
+  async getMatchWithOwnership(
+    matchId: string,
+    userId: string,
+    role: string | undefined,
+    scope: ManageScope
+  ) {
+    const match = await this.prisma.categoryMatch.findUnique({
+      where: { id: matchId },
+      include: {
+        category: { include: { tournament: { select: { hostId: true } } } },
+        participants: true,
+        court: true,
+        group: true,
+      },
+    });
+    if (!match) throw new NotFoundException('Match not found');
+    await this.access.assertManageAccess({
+      tournamentId: match.category.tournamentId,
+      hostId: match.category.tournament.hostId,
+      userId,
+      role,
+      scope,
+    });
+    return match;
+  }
+
+  /**
+   * Like getMatchWithOwnership, but also authorizes the referee assigned to the
+   * match (a TournamentUmpire linked to the requesting user). Used for
+   * start/score/undo/end. Destructive/schedule ops keep getMatchWithOwnership.
+   */
+  async getMatchForScoring(matchId: string, userId: string, role?: string) {
+    const match = await this.prisma.categoryMatch.findUnique({
+      where: { id: matchId },
+      include: MATCH_SCORING_INCLUDE,
+    });
+    if (!match) throw new NotFoundException('Match not found');
+    const isHost = match.category.tournament.hostId === userId;
+    const isAdmin = role === 'ADMIN';
+    const isAssignedReferee =
+      !!match.referee?.userId && match.referee.userId === userId;
+    const isManager =
+      isHost || isAdmin || isAssignedReferee
+        ? false
+        : await this.access.hasManageAccess({
+            tournamentId: match.category.tournamentId,
+            hostId: match.category.tournament.hostId,
+            userId,
+            role,
+            scope: 'RESULTS',
+          });
+    if (!isHost && !isAdmin && !isAssignedReferee && !isManager) {
+      throw new ForbiddenException(
+        'You are not authorized to score this match'
+      );
+    }
+    return match;
+  }
+}

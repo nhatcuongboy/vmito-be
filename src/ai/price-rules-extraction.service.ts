@@ -8,6 +8,7 @@ import {
   RawExtractedPriceRule,
 } from './price-rules-extraction.util';
 import { DEFAULT_LANGUAGE, Language } from '../common/constants/language.enum';
+import { getVietnamTodayIso } from '../common/utils/vn-time.utils';
 
 const nullableString = { type: GenAIType.STRING, nullable: true };
 const nullableInteger = { type: GenAIType.INTEGER, nullable: true };
@@ -62,10 +63,7 @@ const LANGUAGE_NAMES: Record<Language, string> = {
   [Language.CN]: 'Chinese',
 };
 
-const getTodayInVietnam = () =>
-  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(
-    new Date()
-  );
+const getTodayInVietnam = () => getVietnamTodayIso();
 
 @Injectable()
 export class PriceRulesExtractionService {

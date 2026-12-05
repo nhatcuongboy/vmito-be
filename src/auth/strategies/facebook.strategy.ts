@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { Strategy, Profile } from 'passport-facebook';
@@ -34,8 +34,9 @@ export class FacebookStrategy extends PassportStrategy(Strategy, 'facebook') {
     );
 
     if (!clientID || !clientSecret) {
-      console.warn(
-        'WARNING: Facebook Auth credentials (FACEBOOK_CLIENT_ID, FACEBOOK_CLIENT_SECRET) are missing. Facebook Auth will fail if used.'
+      Logger.warn(
+        'WARNING: Facebook Auth credentials (FACEBOOK_CLIENT_ID, FACEBOOK_CLIENT_SECRET) are missing. Facebook Auth will fail if used.',
+        FacebookStrategy.name
       );
     }
 

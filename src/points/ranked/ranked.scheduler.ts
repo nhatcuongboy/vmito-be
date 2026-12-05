@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { VN_TIME_ZONE } from '../../common/utils/vn-time.utils';
 import { SportType } from '@prisma/client';
 import { resolvePeriodRange } from '../points.constants';
 import { HonorReviewService } from './honor-review.service';
@@ -19,7 +20,7 @@ export class RankedScheduler {
    * Nightly: a DRAFT honor review for every period that just ended. Waits a
    * few days so disputes raised right after the period can land first.
    */
-  @Cron('30 3 * * *', { timeZone: 'Asia/Ho_Chi_Minh' })
+  @Cron('30 3 * * *', { timeZone: VN_TIME_ZONE })
   async draftHonorReviews(now = new Date()) {
     // Admins can still generate reviews by hand while the feature is off.
     if (!(await this.honorFlag.isEnabled())) return;

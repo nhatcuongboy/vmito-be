@@ -8,6 +8,9 @@ import { ActivitiesModule } from '../activities/activities.module';
 import { SessionsGatewayModule } from '../sessions/sessions-gateway.module';
 import { NewsfeedEngagementBoostModule } from '../newsfeed-engagement-boost/newsfeed-engagement-boost.module';
 
+import { PostNotificationsService } from './services/post-notifications.service';
+import { PostFeedService } from './services/post-feed.service';
+import { PostInteractionsService } from './services/post-interactions.service';
 @Module({
   imports: [
     PrismaModule,
@@ -18,7 +21,12 @@ import { NewsfeedEngagementBoostModule } from '../newsfeed-engagement-boost/news
     NewsfeedEngagementBoostModule,
   ],
   controllers: [PostsController],
-  providers: [PostsService],
+  providers: [
+    PostsService,
+    PostNotificationsService,
+    PostFeedService,
+    PostInteractionsService,
+  ],
   exports: [PostsService],
 })
 export class PostsModule {}

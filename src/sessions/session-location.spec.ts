@@ -1,5 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { SessionsService } from './sessions.service';
+import { SessionInputService } from './services/session-input.service';
 import { SessionLocationType } from './dto/create-session.dto';
 
 type LocationResolver = (
@@ -33,21 +34,10 @@ type LocationResolver = (
 
 const createService = (venue: { findUnique: jest.Mock; create: jest.Mock }) => {
   const prisma = { venue };
-  return new SessionsService(
-    prisma as never,
-    undefined as never,
-    undefined as never,
-    undefined as never,
-    undefined as never,
-    undefined as never,
-    undefined as never,
-    undefined as never,
-    undefined as never,
-    undefined as never
-  );
+  return new SessionInputService(prisma as never);
 };
 
-const getResolver = (service: SessionsService): LocationResolver => {
+const getResolver = (service: SessionInputService): LocationResolver => {
   const typedService = service as unknown as {
     resolveSessionLocation: LocationResolver;
   };
@@ -194,10 +184,19 @@ describe('SessionsService location updates', () => {
     };
     const venue = { findUnique: jest.fn(), create: jest.fn() };
     const gateway = { notifySessionUpdate: jest.fn() };
+    const prisma = { session, venue } as never;
+    // Only the update path's collaborators are real; the facade's other
+    // delegates are unused here.
     const service = new SessionsService(
-      { session, venue } as never,
+      prisma,
       undefined as never,
       gateway as never,
+      undefined as never,
+      { assertAccess: jest.fn().mockResolvedValue(undefined) } as never,
+      new SessionInputService(prisma),
+      undefined as never,
+      undefined as never,
+      undefined as never,
       undefined as never,
       undefined as never,
       undefined as never,

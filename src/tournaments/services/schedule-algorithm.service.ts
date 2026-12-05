@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
+import { VN_UTC_OFFSET } from '../../common/utils/vn-time.utils';
 
 // Time-slot dates/times from the client are wall-clock values in Vietnam local
 // time (e.g. date "2026-07-04" + startTime "08:00" means 08:00 in Hanoi). The
 // rest of the app stores instants in UTC and renders them in the viewer's
 // timezone, so we anchor these wall-clock strings to UTC+7 here — matching
-// VIETNAM_UTC_OFFSET in gemini.service.ts and the AI schedule-import path.
+// the AI schedule-import path (VN_UTC_OFFSET in common/utils/vn-time.utils).
 // Using a fixed offset (Vietnam has no DST) keeps the result independent of the
 // server's own timezone, unlike Date.prototype.setHours.
-const VIETNAM_UTC_OFFSET = '+07:00';
 
 export interface MatchForScheduling {
   id: string;
@@ -238,10 +238,10 @@ export class ScheduleAlgorithmService {
   private slotWindow(slot: TimeSlotConfig): { start: number; end: number } {
     return {
       start: new Date(
-        `${slot.date}T${slot.startTime}:00${VIETNAM_UTC_OFFSET}`
+        `${slot.date}T${slot.startTime}:00${VN_UTC_OFFSET}`
       ).getTime(),
       end: new Date(
-        `${slot.date}T${slot.endTime}:00${VIETNAM_UTC_OFFSET}`
+        `${slot.date}T${slot.endTime}:00${VN_UTC_OFFSET}`
       ).getTime(),
     };
   }
