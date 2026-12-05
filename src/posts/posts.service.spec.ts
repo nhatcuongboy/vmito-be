@@ -1,4 +1,7 @@
 import { PostsService } from './posts.service';
+import { PostFeedService } from './services/post-feed.service';
+import { PostInteractionsService } from './services/post-interactions.service';
+import { PostNotificationsService } from './services/post-notifications.service';
 
 describe('PostsService engagement boost integration', () => {
   const prisma = {
@@ -23,12 +26,23 @@ describe('PostsService engagement boost integration', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    const notifications = new PostNotificationsService(
+      prisma as never,
+      {} as never,
+      sessionsGateway as never
+    );
     service = new PostsService(
       prisma as never,
       {} as never,
-      {} as never,
       sessionsGateway as never,
-      engagementBoostService as never
+      engagementBoostService as never,
+      new PostFeedService(prisma as never),
+      new PostInteractionsService(
+        prisma as never,
+        {} as never,
+        engagementBoostService as never,
+        notifications
+      )
     );
   });
 

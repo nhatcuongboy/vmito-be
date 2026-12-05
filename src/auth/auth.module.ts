@@ -14,6 +14,9 @@ import { ZaloOAuthService } from './zalo-oauth.service';
 import { AppleIdentityService } from './apple-identity.service';
 import { MailModule } from '../mail/mail.module';
 
+import { AuthTokensService } from './services/auth-tokens.service';
+import { AuthPasswordService } from './services/auth-password.service';
+import { AuthSocialService } from './services/auth-social.service';
 @Module({
   imports: [
     PrismaModule,
@@ -31,6 +34,9 @@ import { MailModule } from '../mail/mail.module';
   controllers: [AuthController],
   providers: [
     AuthService,
+    AuthTokensService,
+    AuthPasswordService,
+    AuthSocialService,
     JwtStrategy,
     LocalStrategy,
     GoogleStrategy,
