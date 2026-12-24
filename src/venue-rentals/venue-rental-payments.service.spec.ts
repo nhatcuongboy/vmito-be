@@ -299,3 +299,219 @@ describe('VenueRentalPaymentsService transaction safety', () => {
     expect(overdue.status).toBe(VenueRentalStatus.CONFIRMED);
   });
 });
+
+describe('VenueRentalPaymentsService proofs waiting for review', () => {
+  const hour = 3_600_000;
+  const { SUBMITTED, APPROVED, PENDING } = VenueRentalTransactionStatus;
+  const { DEPOSIT, BALANCE, REFUND } = VenueRentalTransactionPurpose;
+
+  type Tx = {
+    id: string;
+    purpose: VenueRentalTransactionPurpose;
+    direction: VenueRentalTransactionDirection;
+    status: VenueRentalTransactionStatus;
+    amount: number;
+    submittedAt?: Date;
+  };
+
+  const paid = (
+    id: string,
+    purpose: VenueRentalTransactionPurpose,
+    status: VenueRentalTransactionStatus,
+    amount: number,
+    submittedAt = new Date(Date.now() - hour)
+  ): Tx => ({
+    id,
+    purpose,
+    direction: VenueRentalTransactionDirection.IN,
+    status,
+    amount,
+    submittedAt,
+  });
+
+  type Args = {
+    where: Partial<Tx> & { isAdjustment?: boolean };
+    data: Partial<Tx>;
+  };
+
+  /** A small in-memory ledger behind the Prisma calls these flows make. */
+  function setup(overrides: Record<string, unknown>, ledger: Tx[]) {
+    const request = {
+      id: 'rental-1',
+      venueId: 'venue-1',
+      requesterId: 'renter-1',
+      status: VenueRentalStatus.CANCELLED as VenueRentalStatus,
+      depositAmount: 50_000,
+      balanceAmount: 100_000,
+      depositDueAt: new Date(Date.now() - hour / 2),
+      confirmedStartTime: new Date(Date.now() + 48 * hour),
+      confirmedCurrency: 'VND',
+      cancelledAt: new Date(),
+      cancelledByUserId: null as string | null,
+      paymentRefundCutoffHours: 24,
+      paymentRefundBeforePercent: 80,
+      paymentRefundAfterPercent: 0,
+      ...overrides,
+    };
+    const tx = {
+      $queryRawUnsafe: jest.fn(),
+      venueRentalRequest: {
+        findUnique: jest.fn().mockImplementation(() => ({ ...request })),
+        updateMany: jest
+          .fn()
+          .mockImplementation(({ data }: { data: object }) => {
+            Object.assign(request, data);
+            return { count: 1 };
+          }),
+      },
+      venueRentalCourtAllocation: { updateMany: jest.fn() },
+      venueRentalEvent: { create: jest.fn() },
+      venueRentalTransaction: {
+        findFirst: jest
+          .fn()
+          .mockImplementation(({ where }: Args) =>
+            ledger.find((item) => item.id === where.id)
+          ),
+        findUniqueOrThrow: jest
+          .fn()
+          .mockImplementation(({ where }: Args) =>
+            ledger.find((item) => item.id === where.id)
+          ),
+        findMany: jest
+          .fn()
+          .mockImplementation(() =>
+            ledger.filter((item) => item.purpose === REFUND)
+          ),
+        aggregate: jest.fn().mockImplementation(({ where }: Args) => ({
+          _sum: {
+            amount: ledger
+              .filter(
+                (item) =>
+                  !where.isAdjustment &&
+                  item.status === APPROVED &&
+                  (!where.direction || item.direction === where.direction) &&
+                  (!where.purpose || item.purpose === where.purpose)
+              )
+              .reduce((sum, item) => sum + item.amount, 0),
+          },
+        })),
+        updateMany: jest.fn().mockImplementation(({ where, data }: Args) => {
+          Object.assign(ledger.find((item) => item.id === where.id)!, data);
+          return { count: 1 };
+        }),
+        update: jest
+          .fn()
+          .mockImplementation(({ where, data }: Args) =>
+            Object.assign(ledger.find((item) => item.id === where.id)!, data)
+          ),
+        create: jest
+          .fn()
+          .mockImplementation(({ data }: { data: Omit<Tx, 'id'> }) => {
+            const created: Tx = { id: `refund-${ledger.length}`, ...data };
+            ledger.push(created);
+            return created;
+          }),
+      },
+    };
+    const prisma = {
+      venueRentalRequest: { findUnique: jest.fn().mockResolvedValue(request) },
+      venueManager: { findMany: jest.fn().mockResolvedValue([]) },
+      $transaction: jest.fn((callback: (client: typeof tx) => unknown) =>
+        callback(tx)
+      ),
+    };
+    const { service } = buildVenueRentalPaymentsService(
+      prisma as never,
+      { assertManager: jest.fn() } as never,
+      { createForUser: jest.fn(), createManyForUsers: jest.fn() } as never
+    );
+    const approve = (id: string) =>
+      service.approvePayment('rental-1', id, 'manager-1', 'PLAYER');
+    const refunds = () => ledger.filter((item) => item.purpose === REFUND);
+    return { approve, refunds, request };
+  }
+
+  it('confirms a deposit sent on time but reviewed after the deadline', async () => {
+    const { approve, request } = setup(
+      { status: VenueRentalStatus.AWAITING_DEPOSIT },
+      [paid('p1', DEPOSIT, SUBMITTED, 50_000)]
+    );
+    await approve('p1');
+    expect(request.status).toBe(VenueRentalStatus.CONFIRMED);
+  });
+
+  it('owes the full proof back when the venue cancelled', async () => {
+    const { approve, refunds } = setup({ cancelledByUserId: 'manager-1' }, [
+      paid('p1', DEPOSIT, SUBMITTED, 50_000),
+    ]);
+    await approve('p1');
+    expect(refunds()).toMatchObject([{ amount: 50_000, status: PENDING }]);
+  });
+
+  it('applies the refund policy when the customer cancelled', async () => {
+    const { approve, refunds } = setup({ cancelledByUserId: 'renter-1' }, [
+      paid('p1', DEPOSIT, SUBMITTED, 50_000),
+    ]);
+    await approve('p1');
+    expect(refunds()).toMatchObject([{ amount: 40_000 }]);
+  });
+
+  it('raises a pending refund, and tops up a completed one', async () => {
+    const refund = (status: VenueRentalTransactionStatus): Tx => ({
+      id: 'r1',
+      purpose: REFUND,
+      direction: VenueRentalTransactionDirection.OUT,
+      status,
+      amount: 50_000,
+    });
+    const pending = setup({}, [
+      paid('p1', DEPOSIT, APPROVED, 50_000),
+      refund(PENDING),
+      paid('p2', BALANCE, SUBMITTED, 100_000),
+    ]);
+    await pending.approve('p2');
+    expect(pending.refunds()).toMatchObject([{ amount: 150_000 }]);
+
+    const completed = setup({}, [
+      paid('p1', DEPOSIT, APPROVED, 50_000),
+      refund(APPROVED),
+      paid('p2', BALANCE, SUBMITTED, 100_000),
+    ]);
+    await completed.approve('p2');
+    expect(completed.refunds()).toMatchObject([
+      { amount: 50_000, status: APPROVED },
+      { amount: 100_000, status: PENDING },
+    ]);
+  });
+
+  it('never approves a refund row as if it were a payment', async () => {
+    const { approve } = setup({}, [
+      {
+        id: 'r1',
+        purpose: REFUND,
+        direction: VenueRentalTransactionDirection.OUT,
+        status: PENDING,
+        amount: 50_000,
+      },
+    ]);
+    await expect(approve('r1')).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('leaves an overdue deposit alone while its proof is unreviewed', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const { service } = buildVenueRentalPaymentsService(
+      { venueRentalRequest: { findMany } } as never,
+      {} as never,
+      {} as never
+    );
+    await service.processLifecycle();
+    const noProof = {
+      transactions: { none: { purpose: DEPOSIT, status: SUBMITTED } },
+    };
+    // The expiry sweep and the "5 minutes left" reminder.
+    expect(findMany.mock.calls.slice(0, 2)).toMatchObject([
+      [{ where: noProof }],
+      [{ where: noProof }],
+    ]);
+  });
+});

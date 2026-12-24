@@ -10,6 +10,16 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { RentalPaymentCoreService } from './rental-payment-core.service';
 import { RentalRefundsService } from './rental-refunds.service';
 
+/**
+ * A deposit proof waiting for the venue. The customer has paid on time as far
+ * as anyone knows, so the deadline stops counting until it is reviewed:
+ * approving it confirms the booking, rejecting it lets the next sweep expire it.
+ */
+const HAS_DEPOSIT_PROOF = {
+  purpose: VenueRentalTransactionPurpose.DEPOSIT,
+  status: VenueRentalTransactionStatus.SUBMITTED,
+};
+
 /** Scheduled payment sweep: overdue deposits/balances and automatic cancellations. */
 @Injectable()
 export class RentalPaymentLifecycleService {
@@ -25,6 +35,7 @@ export class RentalPaymentLifecycleService {
       where: {
         status: VenueRentalStatus.AWAITING_DEPOSIT,
         depositDueAt: { lte: now },
+        transactions: { none: HAS_DEPOSIT_PROOF },
       },
       select: { id: true, requesterId: true, venueId: true },
       take: 100,
@@ -42,6 +53,8 @@ export class RentalPaymentLifecycleService {
             id: request.id,
             status: VenueRentalStatus.AWAITING_DEPOSIT,
             depositDueAt: { lte: now },
+            // A proof can land between the read above and this lock.
+            transactions: { none: HAS_DEPOSIT_PROOF },
           },
           data: {
             status: VenueRentalStatus.CANCELLED,
@@ -116,6 +129,7 @@ export class RentalPaymentLifecycleService {
         status: VenueRentalStatus.AWAITING_DEPOSIT,
         depositDueAt: { gt: now, lte: reminderLimit },
         depositReminderNotifiedAt: null,
+        transactions: { none: HAS_DEPOSIT_PROOF },
       },
       select: { id: true, requesterId: true },
       take: 100,
