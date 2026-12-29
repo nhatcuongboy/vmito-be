@@ -28,6 +28,7 @@ import { VenueRequestPayloadDto } from './dto/venue-request-payload.dto';
 import { VenueOwnershipClaimsService } from './venue-ownership-claims.service';
 import { VENUE_REQUEST_INCLUDE } from './venue-request.include';
 import type { VenueRequestWithRelations } from './venue-request.include';
+import { sanitizeRichText } from '../common/utils/rich-text.utils';
 
 type VenuePatchPayload = Partial<{
   name: string;
@@ -660,6 +661,10 @@ export class VenueRequestsService {
     assignString('wifiName');
     assignString('wifiPassword');
     assignString('description');
+    // Requests stored before the DTO cleaned this field are approved from here
+    if (sanitized.description) {
+      sanitized.description = sanitizeRichText(sanitized.description);
+    }
     assignString('priceImageUrl');
     assignString('priceImagePublicId');
     assignString('note');
