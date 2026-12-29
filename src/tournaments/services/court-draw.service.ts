@@ -17,6 +17,7 @@ import {
 } from '../realtime/tournaments.gateway';
 import { drawCourts } from './court-draw';
 import { ScheduleCourtRulesService } from './schedule-court-rules.service';
+import { TournamentChangeNotifierService } from './tournament-change-notifier.service';
 
 const DRAW_INCLUDE = {
   createdBy: { select: { id: true, name: true } },
@@ -80,7 +81,8 @@ export class CourtDrawService {
     private prisma: PrismaService,
     private access: TournamentAccessService,
     private courtRules: ScheduleCourtRulesService,
-    private gateway: TournamentsGateway
+    private gateway: TournamentsGateway,
+    private changeNotifier: TournamentChangeNotifierService
   ) {}
 
   /** Applied court draws, newest first. */
@@ -139,7 +141,7 @@ export class CourtDrawService {
     return this.toResponse(draft);
   }
 
-  /** Move the matches, all or nothing. */
+  /** Move the matches, all or nothing, and tell the players who moved. */
   async applyDraw(
     tournamentId: string,
     drawId: string,
@@ -147,6 +149,11 @@ export class CourtDrawService {
     role?: string
   ) {
     await this.assertAccess(tournamentId, userId, role);
+    const notifyMatchesMoved = await this.prepareMoved(
+      tournamentId,
+      drawId,
+      userId
+    );
     const applied = await this.prisma.$transaction(
       async (tx) => {
         const draw = await tx.tournamentDraw.findFirst({
@@ -201,7 +208,21 @@ export class CourtDrawService {
       TournamentEventType.TOURNAMENT_SCHEDULE_UPDATED,
       {}
     );
+    void notifyMatchesMoved();
     return this.toResponse(applied);
+  }
+
+  private async prepareMoved(
+    tournamentId: string,
+    drawId: string,
+    userId: string
+  ): Promise<() => Promise<void>> {
+    const draft = await this.prisma.tournamentDraw.findFirst({
+      where: { id: drawId, tournamentId, type: 'COURT', status: 'DRAFT' },
+      select: { result: true },
+    });
+    const matchIds = draft ? this.matchesOf(draft).map((m) => m.matchId) : [];
+    return this.changeNotifier.prepareMatches(matchIds, userId);
   }
 
   /** A schedule was generated with random courts; counts the tries. */
