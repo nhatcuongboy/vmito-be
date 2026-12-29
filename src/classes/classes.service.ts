@@ -19,6 +19,7 @@ import {
   generateSlug,
   removeVietnameseTones,
 } from '../common/utils/string.utils';
+import { notEndedClassWhere } from './class-expiry.util';
 import { BrowseClassesDto, ClassPeriodValue } from './dto/browse-classes.dto';
 import { CreateClassDto } from './dto/create-class.dto';
 import { UpdateClassDto } from './dto/update-class.dto';
@@ -192,13 +193,13 @@ export class ClassesService {
       : Prisma.JsonNull;
   }
 
-  private async uniqueSlug(name: string, excludeId?: string) {
+  private async uniqueSlug(name: string) {
     const base = generateSlug(name) || 'lop-hoc';
     let slug = base;
     let sequence = 2;
     while (
       await this.prisma.class.findFirst({
-        where: { slug, ...(excludeId ? { id: { not: excludeId } } : {}) },
+        where: { slug },
         select: { id: true },
       })
     ) {
@@ -279,7 +280,10 @@ export class ClassesService {
     const page = query.page ?? 1,
       limit = query.limit ?? 12,
       skip = (page - 1) * limit;
-    const and: Prisma.ClassWhereInput[] = [{ status: ClassStatus.PUBLISHED }];
+    const and: Prisma.ClassWhereInput[] = [
+      { status: ClassStatus.PUBLISHED },
+      notEndedClassWhere(),
+    ];
     // "Gợi ý cho bạn": same filters, ranked per viewer. Anonymous viewers
     // fall back to newest first.
     const recommendationContext =
@@ -564,9 +568,9 @@ export class ClassesService {
     const updated = await this.prisma.class.update({
       where: { id },
       data: {
-        ...(dto.name !== undefined
-          ? { name, slug: await this.uniqueSlug(name, id) }
-          : {}),
+        // The slug never follows a rename: it is the link hosts have already
+        // shared, and nothing redirects an old one.
+        ...(dto.name !== undefined ? { name } : {}),
         ...(dto.sportType !== undefined ? { sportType: dto.sportType } : {}),
         ...(dto.description !== undefined
           ? { description: dto.description?.trim() || null }
