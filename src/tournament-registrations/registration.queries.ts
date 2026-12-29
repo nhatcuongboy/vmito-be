@@ -1,4 +1,5 @@
-import { Prisma, TournamentRegistrationStatus } from '@prisma/client';
+import { Category, Prisma, TournamentRegistrationStatus } from '@prisma/client';
+import { isDoubles } from './registration-eligibility.helper';
 
 type Db = Prisma.TransactionClient;
 
@@ -31,6 +32,12 @@ export const MY_REQUEST_INCLUDE = {
   },
 } satisfies Prisma.TournamentRegistrationRequestInclude;
 
+/** The team a solo player ended up in, seen from that player's request. */
+export interface SoloTeam {
+  registrationId: string;
+  teammates: RegistrationPartner[];
+}
+
 export type RegistrationPartner = {
   id: string;
   name: string;
@@ -61,12 +68,95 @@ export async function withPartners<T extends { partnerUserIds: string[] }>(
   }));
 }
 
-export async function withPartnersOne<T extends { partnerUserIds: string[] }>(
-  db: Pick<Db, 'user'>,
-  request: T
-) {
-  const [resolved] = await withPartners(db, [request]);
+type SoloFields = {
+  categoryId: string;
+  isSolo: boolean;
+  tournamentPlayerId: string | null;
+};
+
+/**
+ * Adds `soloTeam` to each request: null until the player has a partner. Read
+ * from the teams themselves, because a host may also pair people by hand,
+ * change a team's members or delete it.
+ */
+async function withSoloTeams<T extends SoloFields>(
+  db: Pick<Db, 'tournamentPairMember'>,
+  requests: T[]
+): Promise<(T & { soloTeam: SoloTeam | null })[]> {
+  const playerIds = requests.flatMap((r) =>
+    r.isSolo && r.tournamentPlayerId ? [r.tournamentPlayerId] : []
+  );
+  const memberships =
+    playerIds.length === 0
+      ? []
+      : await db.tournamentPairMember.findMany({
+          where: { playerId: { in: playerIds } },
+          select: {
+            playerId: true,
+            pair: {
+              select: {
+                registrations: { select: { id: true, categoryId: true } },
+                members: {
+                  orderBy: { position: 'asc' },
+                  select: {
+                    player: { select: { id: true, name: true, image: true } },
+                  },
+                },
+              },
+            },
+          },
+        });
+  return requests.map((request) => {
+    for (const { playerId, pair } of memberships) {
+      if (!request.isSolo || playerId !== request.tournamentPlayerId) continue;
+      const registration = pair.registrations.find(
+        (r) => r.categoryId === request.categoryId
+      );
+      if (!registration) continue;
+      return {
+        ...request,
+        soloTeam: {
+          registrationId: registration.id,
+          teammates: pair.members
+            .map((member) => member.player)
+            .filter((player) => player.id !== playerId),
+        },
+      };
+    }
+    return { ...request, soloTeam: null };
+  });
+}
+
+/** Everything clients show about a request beyond its own columns. */
+export async function withMembers<
+  T extends SoloFields & { partnerUserIds: string[] },
+>(db: Pick<Db, 'user' | 'tournamentPairMember'>, requests: T[]) {
+  return withSoloTeams(db, await withPartners(db, requests));
+}
+
+export async function withMembersOne<
+  T extends SoloFields & { partnerUserIds: string[] },
+>(db: Pick<Db, 'user' | 'tournamentPairMember'>, request: T) {
+  const [resolved] = await withMembers(db, [request]);
   return resolved;
+}
+
+/** Approved solo players of a category who have no team in it yet. */
+export function waitingSoloWhere(
+  categoryId: string
+): Prisma.TournamentRegistrationRequestWhereInput {
+  return {
+    categoryId,
+    isSolo: true,
+    status: TournamentRegistrationStatus.APPROVED,
+    tournamentPlayer: {
+      is: {
+        pairMembers: {
+          none: { pair: { registrations: { some: { categoryId } } } },
+        },
+      },
+    },
+  };
 }
 
 /** Everyone a request would register: requester first, then Vmito partners. */
@@ -139,10 +229,41 @@ export function findPendingConflict(
   });
 }
 
+/** An approved solo player among `userIds` who still waits for a partner. */
+export function findWaitingSoloConflict(
+  db: Db,
+  categoryId: string,
+  userIds: string[]
+) {
+  return db.tournamentRegistrationRequest.findFirst({
+    where: { ...waitingSoloWhere(categoryId), userId: { in: userIds } },
+    select: { id: true },
+  });
+}
+
+/** Waiting solo players per category; only teams of two can have any. */
+export async function countWaitingSolos(
+  db: Pick<Db, 'tournamentRegistrationRequest'>,
+  categories: Pick<Category, 'id' | 'registrationMode' | 'teamSize'>[]
+): Promise<Map<string, number>> {
+  const counts = await Promise.all(
+    categories.filter(isDoubles).map(async ({ id }) => {
+      const count = await db.tournamentRegistrationRequest.count({
+        where: waitingSoloWhere(id),
+      });
+      return [id, count] as const;
+    })
+  );
+  return new Map(counts);
+}
+
 export async function categoryCounts(db: Db, categoryId: string) {
-  const [matchCount, registrationCount] = await Promise.all([
+  const [matchCount, registrationCount, waitingSoloCount] = await Promise.all([
     db.categoryMatch.count({ where: { categoryId } }),
     db.categoryRegistration.count({ where: { categoryId } }),
+    db.tournamentRegistrationRequest.count({
+      where: waitingSoloWhere(categoryId),
+    }),
   ]);
-  return { matchCount, registrationCount };
+  return { matchCount, registrationCount, waitingSoloCount };
 }

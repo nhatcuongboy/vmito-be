@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+import { secureIndex } from '../../common/utils/draw-random';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   TournamentCourtStatus,
@@ -444,14 +445,7 @@ export class ScheduleService {
       await this.verifyOwnership(tournamentId, userId, role);
     }
 
-    // Get first available court
-    const availableCourt = await this.prisma.tournamentCourt.findFirst({
-      where: {
-        tournamentId,
-        status: TournamentCourtStatus.AVAILABLE,
-      },
-      orderBy: { courtNumber: 'asc' },
-    });
+    const availableCourt = await this.pickAvailableCourt(tournamentId);
 
     if (!availableCourt) {
       return {
@@ -537,6 +531,22 @@ export class ScheduleService {
       courtId: availableCourt.id,
       assignedAt: now,
     };
+  }
+
+  /** The lowest-numbered free court, or any of them if the host asked for it. */
+  private async pickAvailableCourt(tournamentId: string) {
+    const [tournament, courts] = await Promise.all([
+      this.prisma.tournament.findUnique({
+        where: { id: tournamentId },
+        select: { randomCourts: true },
+      }),
+      this.prisma.tournamentCourt.findMany({
+        where: { tournamentId, status: TournamentCourtStatus.AVAILABLE },
+        orderBy: { courtNumber: 'asc' },
+      }),
+    ]);
+    const isRandom = tournament?.randomCourts && courts.length > 1;
+    return courts.at(isRandom ? secureIndex(courts.length) : 0);
   }
 
   /**

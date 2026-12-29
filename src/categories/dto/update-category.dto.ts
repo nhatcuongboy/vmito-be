@@ -144,4 +144,9 @@ export class UpdateCategoryDto {
   @IsInt()
   @Min(1)
   maxRegistrations?: number | null;
+
+  /** Doubles: accept players without a partner, for the organizer to pair. */
+  @IsOptional()
+  @IsBoolean()
+  allowSoloRegistration?: boolean;
 }

@@ -10,6 +10,7 @@ describe('TournamentRegistrationsService', () => {
   let service: TournamentRegistrationsService;
   let prisma: any;
   let notifier: { submitted: jest.Mock };
+  let soloWithdrawal: { withdraw: jest.Mock };
 
   beforeEach(() => {
     prisma = {
@@ -48,16 +49,24 @@ describe('TournamentRegistrationsService', () => {
         ),
       },
       tournamentRegistrationRequest: {
+        count: jest.fn().mockResolvedValue(0),
         findFirst: jest.fn().mockResolvedValue(null),
         create: jest.fn(({ data }: any) =>
           Promise.resolve({ id: 'r1', ...data })
         ),
         findUnique: jest.fn(),
-        update: jest.fn(),
+        update: jest.fn(({ data }: any) =>
+          Promise.resolve({ id: 'r1', partnerUserIds: [], ...data })
+        ),
       },
     };
     notifier = { submitted: jest.fn() };
-    service = new TournamentRegistrationsService(prisma, notifier as any);
+    soloWithdrawal = { withdraw: jest.fn() };
+    service = new TournamentRegistrationsService(
+      prisma,
+      notifier as any,
+      soloWithdrawal as any
+    );
   });
 
   const dto = { categoryId: 'c1', partnerUserIds: ['u2'] };
@@ -142,6 +151,39 @@ describe('TournamentRegistrationsService', () => {
     await expect(service.submit('t1', dto, 'u1')).rejects.toThrow(
       'You or your partner are already registered in this category'
     );
+  });
+
+  describe('solo', () => {
+    const allowSolo = async () => {
+      const category = await prisma.category.findUnique();
+      prisma.category.findUnique.mockResolvedValue({
+        ...category,
+        allowSoloRegistration: true,
+      });
+    };
+
+    it('creates a request without partners', async () => {
+      await allowSolo();
+      await service.submit('t1', { categoryId: 'c1', solo: true }, 'u1');
+      expect(prisma.tournamentRegistrationRequest.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ isSolo: true, partnerUserIds: [] }),
+        })
+      );
+    });
+
+    it('refuses a category that does not take solo players', async () => {
+      await expect(
+        service.submit('t1', { categoryId: 'c1', solo: true }, 'u1')
+      ).rejects.toThrow('This category does not accept solo registrations');
+    });
+
+    it('refuses a solo request that names a partner', async () => {
+      await allowSolo();
+      await expect(
+        service.submit('t1', { ...dto, solo: true }, 'u1')
+      ).rejects.toThrow('A solo registration cannot include partners');
+    });
   });
 
   describe('cancel', () => {

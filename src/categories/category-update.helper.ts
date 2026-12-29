@@ -34,6 +34,7 @@ export interface CategoryUpdateData {
   finalPointCap?: number | null;
   registrationEnabled?: boolean;
   maxRegistrations?: number | null;
+  allowSoloRegistration?: boolean;
 }
 
 export const registrationConfigForType = (
@@ -164,6 +165,9 @@ export function buildCategoryUpdateData(
   }
   if (dto.maxRegistrations !== undefined) {
     updateData.maxRegistrations = dto.maxRegistrations;
+  }
+  if (dto.allowSoloRegistration !== undefined) {
+    updateData.allowSoloRegistration = dto.allowSoloRegistration;
   }
 
   return updateData;

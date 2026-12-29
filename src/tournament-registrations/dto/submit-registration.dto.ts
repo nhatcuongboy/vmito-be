@@ -1,6 +1,7 @@
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsOptional,
   IsString,
   MaxLength,
@@ -24,6 +25,11 @@ export class SubmitRegistrationDto {
   @IsString({ each: true })
   @MaxLength(100, { each: true })
   guestPartnerNames?: string[];
+
+  /** Doubles: register without a partner and let the organizer find one. */
+  @IsOptional()
+  @IsBoolean()
+  solo?: boolean;
 
   @IsOptional()
   @IsString()

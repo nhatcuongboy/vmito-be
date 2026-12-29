@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
+import { RandomIndex, secureIndex } from '../../common/utils/draw-random';
 import { VN_UTC_OFFSET } from '../../common/utils/vn-time.utils';
+import { drawCourts } from './court-draw';
 
 // Time-slot dates/times from the client are wall-clock values in Vietnam local
 // time (e.g. date "2026-07-04" + startTime "08:00" means 08:00 in Hanoi). The
@@ -47,6 +49,8 @@ export interface ScheduleGenerationConfig {
   };
   timeSlots: TimeSlotConfig[];
   keepScheduledMatches: boolean;
+  /** Pick among equally early courts at random instead of in listed order. */
+  randomCourts?: boolean;
 }
 
 export interface MatchAssignment {
@@ -76,11 +80,133 @@ interface OccupiedSlot {
   matchId: string;
 }
 
+/**
+ * Resolve a slot's [start, end) instant window from its Vietnam-local
+ * wall-clock date/time strings. Independent of the server timezone.
+ */
+export function slotWindow(
+  slot: Pick<TimeSlotConfig, 'date' | 'startTime' | 'endTime'>
+): { start: number; end: number } {
+  return {
+    start: new Date(
+      `${slot.date}T${slot.startTime}:00${VN_UTC_OFFSET}`
+    ).getTime(),
+    end: new Date(`${slot.date}T${slot.endTime}:00${VN_UTC_OFFSET}`).getTime(),
+  };
+}
+
+export function matchSatisfiesConstraints(
+  match: Pick<MatchForScheduling, 'categoryId' | 'round' | 'groupId'>,
+  constraints?: CourtConstraint | null
+): boolean {
+  if (!constraints) return true;
+
+  // Check category constraint
+  if (constraints.categories && constraints.categories.length > 0) {
+    if (!constraints.categories.includes(match.categoryId)) {
+      return false;
+    }
+  }
+
+  // Check round constraint
+  if (constraints.rounds && constraints.rounds.length > 0) {
+    if (!constraints.rounds.includes(match.round)) {
+      return false;
+    }
+  }
+
+  // Check group constraint
+  if (constraints.groups && constraints.groups.length > 0) {
+    if (match.groupId && !constraints.groups.includes(match.groupId)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/** Chooses one of `count` equally early courts. */
+type CourtPicker = (count: number) => number;
+
+const firstCourt: CourtPicker = () => 0;
+const MAX_RANDOM_TRIES = 20;
+
 @Injectable()
 export class ScheduleAlgorithmService {
   generate(
     config: ScheduleGenerationConfig,
-    matches: MatchForScheduling[]
+    matches: MatchForScheduling[],
+    random: RandomIndex = secureIndex
+  ): GenerationResult {
+    const inOrder = this.placeMatches(config, matches, firstCourt);
+    if (!config.randomCourts) return inOrder;
+
+    // Where courts differ in opening hours or reservations, an unlucky pick
+    // can take the only court a later match could use. Draw again rather than
+    // leave out more matches than the ordinary schedule does.
+    let best = this.placeMatches(config, matches, random);
+    for (
+      let i = 1;
+      i < MAX_RANDOM_TRIES && best.conflicts.length > inOrder.conflicts.length;
+      i++
+    ) {
+      const next = this.placeMatches(config, matches, random);
+      if (next.conflicts.length < best.conflicts.length) best = next;
+    }
+    return best.conflicts.length > inOrder.conflicts.length
+      ? this.tradeCourts(inOrder, config, matches, random)
+      : best;
+  }
+
+  /** Shuffle courts between simultaneous matches, keeping every placement. */
+  private tradeCourts(
+    placed: GenerationResult,
+    config: ScheduleGenerationConfig,
+    matches: MatchForScheduling[],
+    random: RandomIndex
+  ): GenerationResult {
+    const byId = new Map(matches.map((match) => [match.id, match]));
+    const drawn = drawCourts(
+      placed.assignments.map((assignment) => ({
+        id: assignment.matchId,
+        courtId: assignment.courtId,
+        venueId: null,
+        startTime: new Date(assignment.startTime),
+        duration: assignment.duration,
+      })),
+      (match, courtId) =>
+        config.timeSlots.some((slot) => {
+          const { start, end } = slotWindow(slot);
+          const time = match.startTime.getTime();
+          return (
+            start <= time &&
+            time + match.duration * 60000 <= end &&
+            slot.courts.some(
+              (court) =>
+                court.courtId === courtId &&
+                matchSatisfiesConstraints(
+                  byId.get(match.id)!,
+                  court.constraints
+                )
+            )
+          );
+        }),
+      random
+    );
+    const courts = new Map(drawn.map((d) => [d.match.id, d.courtId]));
+    return {
+      ...placed,
+      assignments: placed.assignments.map((assignment) => ({
+        ...assignment,
+        courtId: courts.get(assignment.matchId) ?? assignment.courtId,
+      })),
+    };
+  }
+
+  private placeMatches(
+    config: ScheduleGenerationConfig,
+    matches: MatchForScheduling[],
+    pickCourt: CourtPicker
   ): GenerationResult {
     const assignments: MatchAssignment[] = [];
     const conflicts: ScheduleConflictResult[] = [];
@@ -146,7 +272,8 @@ export class ScheduleAlgorithmService {
         duration,
         config.timeSlots,
         courtOccupancy,
-        participantSchedule
+        participantSchedule,
+        pickCourt
       );
 
       if (assignment) {
@@ -231,21 +358,6 @@ export class ScheduleAlgorithmService {
     return match.round === 'GROUP' ? durations.POOL_PLAY : durations.PLAYOFFS;
   }
 
-  /**
-   * Resolve a slot's [start, end) instant window from its Vietnam-local
-   * wall-clock date/time strings. Independent of the server timezone.
-   */
-  private slotWindow(slot: TimeSlotConfig): { start: number; end: number } {
-    return {
-      start: new Date(
-        `${slot.date}T${slot.startTime}:00${VN_UTC_OFFSET}`
-      ).getTime(),
-      end: new Date(
-        `${slot.date}T${slot.endTime}:00${VN_UTC_OFFSET}`
-      ).getTime(),
-    };
-  }
-
   private getBufferForSlot(
     assignment: MatchAssignment,
     timeSlots: TimeSlotConfig[]
@@ -255,7 +367,7 @@ export class ScheduleAlgorithmService {
     // cases where a Vietnam-local slot falls on a different UTC calendar day.
     const startTs = new Date(assignment.startTime).getTime();
     const slot = timeSlots.find((ts) => {
-      const { start, end } = this.slotWindow(ts);
+      const { start, end } = slotWindow(ts);
       return startTs >= start && startTs < end;
     });
     return slot?.timeBuffer ?? 0;
@@ -266,7 +378,8 @@ export class ScheduleAlgorithmService {
     duration: number,
     timeSlots: TimeSlotConfig[],
     courtOccupancy: OccupiedSlot[],
-    participantSchedule: Map<string, { start: number; end: number }[]>
+    participantSchedule: Map<string, { start: number; end: number }[]>,
+    pickCourt: CourtPicker
   ): MatchAssignment | null {
     // Build sorted list of candidate windows
     const candidates: {
@@ -278,11 +391,11 @@ export class ScheduleAlgorithmService {
 
     for (const slot of timeSlots) {
       const buffer = slot.timeBuffer;
-      const { start: windowStart, end: windowEnd } = this.slotWindow(slot);
+      const { start: windowStart, end: windowEnd } = slotWindow(slot);
 
       for (const courtConfig of slot.courts) {
         // Check constraints
-        if (!this.matchSatisfiesConstraints(match, courtConfig.constraints)) {
+        if (!matchSatisfiesConstraints(match, courtConfig.constraints)) {
           continue;
         }
 
@@ -302,7 +415,8 @@ export class ScheduleAlgorithmService {
     // start time is globally smallest. This load-balances matches across courts:
     // since empty courts all expose the same earliest start, distinct courts win
     // ties in turn instead of every match piling onto the first court.
-    let best: MatchAssignment | null = null;
+    let earliest: MatchAssignment[] = [];
+    let earliestStart = Infinity;
     for (const candidate of candidates) {
       const result = this.findAvailableWindow(
         match,
@@ -317,16 +431,16 @@ export class ScheduleAlgorithmService {
 
       if (!result) continue;
 
-      if (
-        !best ||
-        new Date(result.startTime).getTime() <
-          new Date(best.startTime).getTime()
-      ) {
-        best = result;
+      const start = new Date(result.startTime).getTime();
+      if (start < earliestStart) {
+        earliest = [result];
+        earliestStart = start;
+      } else if (start === earliestStart) {
+        earliest.push(result);
       }
     }
 
-    return best;
+    return earliest.length > 0 ? earliest[pickCourt(earliest.length)] : null;
   }
 
   private findAvailableWindow(
@@ -462,36 +576,6 @@ export class ScheduleAlgorithmService {
       }
     }
     return false;
-  }
-
-  private matchSatisfiesConstraints(
-    match: MatchForScheduling,
-    constraints?: CourtConstraint | null
-  ): boolean {
-    if (!constraints) return true;
-
-    // Check category constraint
-    if (constraints.categories && constraints.categories.length > 0) {
-      if (!constraints.categories.includes(match.categoryId)) {
-        return false;
-      }
-    }
-
-    // Check round constraint
-    if (constraints.rounds && constraints.rounds.length > 0) {
-      if (!constraints.rounds.includes(match.round)) {
-        return false;
-      }
-    }
-
-    // Check group constraint
-    if (constraints.groups && constraints.groups.length > 0) {
-      if (match.groupId && !constraints.groups.includes(match.groupId)) {
-        return false;
-      }
-    }
-
-    return true;
   }
 
   /**

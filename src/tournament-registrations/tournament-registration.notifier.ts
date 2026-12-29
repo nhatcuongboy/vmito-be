@@ -11,6 +11,7 @@ interface RequestContext {
   requesterId: string;
   requesterName: string;
   partnerUserIds: string[];
+  isSolo?: boolean;
 }
 
 /** Best-effort notifications for the self-registration flow — never throws. */
@@ -25,22 +26,7 @@ export class TournamentRegistrationNotifier {
 
   /** Host + managers who can review participants, and the named partners. */
   async submitted(ctx: RequestContext, hostId: string): Promise<void> {
-    const managers = await this.safe(() =>
-      this.prisma.tournamentManager.findMany({
-        where: {
-          tournamentId: ctx.tournamentId,
-          permissions: { has: TournamentPermission.PARTICIPANTS },
-        },
-        select: { userId: true },
-      })
-    );
-    const reviewers = new Set([
-      hostId,
-      ...(managers ?? []).map((m) => m.userId),
-    ]);
-    reviewers.delete(ctx.requesterId);
-
-    for (const userId of reviewers) {
+    for (const userId of await this.reviewers(ctx, hostId)) {
       await this.send(
         userId,
         'New tournament registration',
@@ -60,6 +46,40 @@ export class TournamentRegistrationNotifier {
     }
   }
 
+  /** An approved solo player left before getting a partner. */
+  async withdrawn(ctx: RequestContext, hostId: string): Promise<void> {
+    for (const userId of await this.reviewers(ctx, hostId)) {
+      await this.send(
+        userId,
+        'A player withdrew',
+        `${ctx.requesterName} no longer needs a partner for ${ctx.categoryName} in ${ctx.tournamentName}.`,
+        ctx,
+        'tournament_registration_withdrawn'
+      );
+    }
+  }
+
+  private async reviewers(
+    ctx: RequestContext,
+    hostId: string
+  ): Promise<Set<string>> {
+    const managers = await this.safe(() =>
+      this.prisma.tournamentManager.findMany({
+        where: {
+          tournamentId: ctx.tournamentId,
+          permissions: { has: TournamentPermission.PARTICIPANTS },
+        },
+        select: { userId: true },
+      })
+    );
+    const reviewers = new Set([
+      hostId,
+      ...(managers ?? []).map((m) => m.userId),
+    ]);
+    reviewers.delete(ctx.requesterId);
+    return reviewers;
+  }
+
   async reviewed(
     ctx: RequestContext,
     approved: boolean,
@@ -72,7 +92,9 @@ export class TournamentRegistrationNotifier {
       ? 'Tournament registration approved'
       : 'Tournament registration rejected';
     const message = approved
-      ? `Your registration for ${ctx.categoryName} in ${ctx.tournamentName} was approved.`
+      ? ctx.isSolo
+        ? `Your solo registration for ${ctx.categoryName} in ${ctx.tournamentName} was approved. The organizer will find you a partner.`
+        : `Your registration for ${ctx.categoryName} in ${ctx.tournamentName} was approved.`
       : `Your registration for ${ctx.categoryName} in ${ctx.tournamentName} was rejected.`;
 
     for (const userId of recipients) {
@@ -82,7 +104,9 @@ export class TournamentRegistrationNotifier {
         message,
         ctx,
         approved
-          ? 'tournament_registration_approved'
+          ? ctx.isSolo
+            ? 'tournament_registration_solo_approved'
+            : 'tournament_registration_approved'
           : 'tournament_registration_rejected',
         response
       );

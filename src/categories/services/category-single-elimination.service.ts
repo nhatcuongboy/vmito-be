@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { MatchStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
@@ -174,15 +174,21 @@ export class CategorySingleEliminationService {
    * WITHOUT deleting/recreating, so any court/time already assigned is kept.
    * Returns false when shells are absent or their count no longer matches the
    * bracket (e.g. config changed), so the caller can fall back to a full regen.
+   *
+   * Matches that already have teams are left alone, unless `replace` is set:
+   * then the bracket is emptied first, which is refused once it has been played.
    */
   async fillEliminationBracket(
     categoryId: string,
-    registrationIds: (string | null)[]
+    registrationIds: (string | null)[],
+    options: { replace?: boolean } = {}
   ): Promise<boolean> {
     const { bracketSize, totalRounds, roundNames, slots } =
       buildBracketSlots(registrationIds);
 
     return this.prisma.$transaction(async (tx) => {
+      if (options.replace) await this.emptyBracket(tx, categoryId);
+
       const firstRoundMatches = await tx.categoryMatch.findMany({
         where: { categoryId, groupId: null, round: roundNames[0] },
         orderBy: { matchNumber: 'asc' },
@@ -251,5 +257,34 @@ export class CategorySingleEliminationService {
 
       return true;
     }, BRACKET_TRANSACTION_OPTIONS);
+  }
+  /** Take every team out of the bracket, keeping the matches' court and time. */
+  private async emptyBracket(tx: Prisma.TransactionClient, categoryId: string) {
+    const bracket = {
+      categoryId,
+      groupId: null,
+      round: { not: 'GROUP' },
+    } satisfies Prisma.CategoryMatchWhereInput;
+    const played = await tx.categoryMatch.count({
+      where: {
+        ...bracket,
+        OR: [
+          { status: MatchStatus.IN_PROGRESS },
+          { AND: [{ score: { not: null } }, { score: { not: 'BYE' } }] },
+        ],
+      },
+    });
+    if (played > 0) {
+      throw new BadRequestException({
+        code: 'HAS_SCORED_ELIMINATION',
+        message:
+          'Cannot redraw the playoff bracket after a playoff match has been started or scored',
+      });
+    }
+    await tx.categoryMatchParticipant.deleteMany({ where: { match: bracket } });
+    await tx.categoryMatch.updateMany({
+      where: { ...bracket, score: 'BYE' },
+      data: { status: MatchStatus.SCHEDULED, winnerId: null, score: null },
+    });
   }
 }

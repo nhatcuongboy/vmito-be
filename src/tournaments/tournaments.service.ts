@@ -197,6 +197,7 @@ export class TournamentsService {
       sportType?: SportType;
       isPublished?: boolean;
       scheduleType?: ScheduleType;
+      randomCourts?: boolean;
       venueId?: string | null;
       coverPhoto?: string;
       coverPhotoPublicId?: string;
@@ -248,6 +249,10 @@ export class TournamentsService {
 
     if (dto.scheduleType !== undefined) {
       updateData.scheduleType = dto.scheduleType as ScheduleType;
+    }
+
+    if (dto.randomCourts !== undefined) {
+      updateData.randomCourts = dto.randomCourts;
     }
 
     if (dto.venueId !== undefined) {

@@ -56,6 +56,7 @@ describe('TournamentRegistrationReviewService.approve', () => {
     prisma = {
       tournament: { findUnique: jest.fn().mockResolvedValue(TOURNAMENT) },
       tournamentRegistrationRequest: {
+        count: jest.fn().mockResolvedValue(0),
         findUnique: jest.fn(() => Promise.resolve(request)),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         findUniqueOrThrow: jest.fn(() =>

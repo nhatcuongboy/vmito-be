@@ -142,6 +142,9 @@ export class CategoriesService {
         ...(dto.maxRegistrations !== undefined && {
           maxRegistrations: dto.maxRegistrations,
         }),
+        ...(dto.allowSoloRegistration !== undefined && {
+          allowSoloRegistration: dto.allowSoloRegistration,
+        }),
       },
       include: {
         _count: {
@@ -221,9 +224,18 @@ export class CategoriesService {
         (type !== category.type ||
           config.registrationMode !== category.registrationMode ||
           config.teamSize !== category.teamSize) &&
-        (await this.prisma.categoryRegistration.count({
+        ((await this.prisma.categoryRegistration.count({
           where: { categoryId: id },
-        })) > 0
+        })) > 0 ||
+          // Approved players still waiting for a partner count too.
+          (await this.prisma.tournamentRegistrationRequest.count({
+            where: {
+              categoryId: id,
+              isSolo: true,
+              status: 'APPROVED',
+              tournamentPlayerId: { not: null },
+            },
+          })) > 0)
       ) {
         throw new BadRequestException(
           'Cannot change registration mode or team size after registrations exist'

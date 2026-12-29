@@ -540,6 +540,42 @@ export const PUSH_TEMPLATES: Record<string, PushTemplate> = {
       zh: '你在“{tournamentName}”的 {categoryName} 报名已通过。',
     },
   },
+  tournament_registration_solo_approved: {
+    title: {
+      vi: 'Đơn đăng ký một mình đã được duyệt',
+      en: 'Solo registration approved',
+      zh: '单人报名已通过',
+    },
+    message: {
+      vi: 'Ban tổ chức sẽ ghép cặp cho bạn ở nội dung {categoryName}, giải "{tournamentName}".',
+      en: 'The organizer will find you a partner for {categoryName} in "{tournamentName}".',
+      zh: '主办方将为你在“{tournamentName}”的 {categoryName} 中配对搭档。',
+    },
+  },
+  tournament_registration_withdrawn: {
+    title: {
+      vi: 'Có người rút đăng ký',
+      en: 'A player withdrew',
+      zh: '有选手退出报名',
+    },
+    message: {
+      vi: '{requesterName} không còn chờ ghép cặp ở nội dung {categoryName}, giải "{tournamentName}".',
+      en: '{requesterName} is no longer waiting for a partner for {categoryName} in "{tournamentName}".',
+      zh: '{requesterName} 不再等待“{tournamentName}”的 {categoryName} 搭档。',
+    },
+  },
+  tournament_pair_drawn: {
+    title: {
+      vi: 'Đã có kết quả trộn cặp',
+      en: 'The pairs are drawn',
+      zh: '配对结果已公布',
+    },
+    message: {
+      vi: 'Bạn đánh cặp với {partnerName} ở nội dung {categoryName}, giải "{tournamentName}".',
+      en: 'You are playing with {partnerName} in {categoryName}, "{tournamentName}".',
+      zh: '你在“{tournamentName}”的 {categoryName} 中与 {partnerName} 搭档。',
+    },
+  },
   tournament_registration_rejected: {
     title: {
       vi: 'Đơn đăng ký giải bị từ chối',
