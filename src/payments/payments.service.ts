@@ -193,13 +193,13 @@ export class PaymentsService {
     });
 
     await this.syncRemindersForPayment(paymentId);
-    this.notifyProofSubmitted(payment, userId);
+    void this.notifyProofSubmitted(payment, userId);
 
     return updated;
   }
 
-  /** The host has to confirm it, so tell them there is something to confirm. */
-  private notifyProofSubmitted(
+  /** Tells whoever can confirm it: the host and co-hosts with FINANCE. */
+  private async notifyProofSubmitted(
     payment: {
       id: string;
       hostId: string;
@@ -208,8 +208,6 @@ export class PaymentsService {
     },
     submitterId: string
   ) {
-    if (payment.hostId === submitterId) return;
-
     const data = {
       action: 'payment_proof_submitted',
       sessionId: payment.sessionId,
@@ -217,17 +215,36 @@ export class PaymentsService {
       amount: payment.amount,
     };
     const { title, message } = storedPushText(data);
-    void this.notifications
-      .createForUser(payment.hostId, 'PAYMENT', title, message, data, {
-        // A resubmission after a rejection refreshes the same row.
-        dedupeKey: `session:${payment.sessionId}:payment:${payment.id}:proof-submitted`,
-        conflictMode: 'COALESCE',
-      })
-      .catch((error: unknown) => {
-        this.logger.warn(
-          `Payment proof notification failed: ${error instanceof Error ? error.message : String(error)}`
+    const dedupeKey = `session:${payment.sessionId}:payment:${payment.id}:proof-submitted`;
+    try {
+      const recipients = await this.access.recipients(
+        { id: payment.sessionId, hostId: payment.hostId },
+        'FINANCE'
+      );
+      for (const userId of new Set(recipients)) {
+        if (userId === submitterId) continue;
+        await this.notifications.createForUser(
+          userId,
+          'PAYMENT',
+          title,
+          message,
+          data,
+          {
+            // A resubmission after a rejection refreshes the same row. The
+            // host keeps the key their existing rows already have.
+            dedupeKey:
+              userId === payment.hostId
+                ? dedupeKey
+                : `${dedupeKey}:user:${userId}`,
+            conflictMode: 'COALESCE',
+          }
         );
-      });
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Payment proof notification failed: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
   }
 
   // Recompute PaymentReminder status from the current state of its linked payments.
@@ -364,7 +381,9 @@ export class PaymentsService {
     await this.syncRemindersForPayment(paymentId);
 
     const payerId = payment.player.userId || payment.registeredByUserId;
-    if (payerId && payerId !== userId) {
+    // Only a real change of status is news; saving an approved one again is not.
+    const isNewlyApproved = payment.status !== PaymentStatus.APPROVED;
+    if (payerId && payerId !== userId && isNewlyApproved) {
       void this.notifications
         .createForUser(
           payerId,
@@ -379,8 +398,9 @@ export class PaymentsService {
             amount: updated.amount,
           },
           {
+            // A later round (resubmitted, then decided again) must notify again.
             dedupeKey: `session:${payment.session.id}:payment:${updated.id}:approved`,
-            conflictMode: 'ONCE',
+            conflictMode: 'COALESCE',
           }
         )
         .catch((error: unknown) => {
@@ -455,7 +475,8 @@ export class PaymentsService {
     await this.syncRemindersForPayment(paymentId);
 
     const payerId = payment.player.userId || payment.registeredByUserId;
-    if (payerId && payerId !== userId) {
+    const isNewlyRejected = payment.status !== PaymentStatus.REJECTED;
+    if (payerId && payerId !== userId && isNewlyRejected) {
       void this.notifications
         .createForUser(
           payerId,
@@ -471,8 +492,9 @@ export class PaymentsService {
             ...(dto.hostNotes ? { hostNotes: dto.hostNotes } : {}),
           },
           {
+            // A later round (resubmitted, then decided again) must notify again.
             dedupeKey: `session:${payment.session.id}:payment:${updated.id}:rejected`,
-            conflictMode: 'ONCE',
+            conflictMode: 'COALESCE',
           }
         )
         .catch((error: unknown) => {

@@ -17,6 +17,7 @@ import { UpdatePickleballServeDto } from './dto/update-pickleball-serve.dto';
 import { UpdateSetScoreDto } from './dto/update-set-score.dto';
 import { TournamentAccessService } from '../common/tournament-access/tournament-access.service';
 import { getTournamentSportProfile } from '../tournaments/sport-profiles';
+import { TournamentChangeNotifierService } from '../tournaments/services/tournament-change-notifier.service';
 import {
   PARTICIPANTS_WITH_ROSTER,
   REGISTRATION_ROSTER_INCLUDE,
@@ -57,7 +58,8 @@ export class CategoriesService {
     private registrations: CategoryRegistrationsService,
     private groups: CategoryGroupsService,
     private groupMatches: CategoryGroupMatchesService,
-    private bracket: CategoryBracketService
+    private bracket: CategoryBracketService,
+    private changeNotifier: TournamentChangeNotifierService
   ) {}
 
   // ─── Category CRUD ─────────────────────────────────────────
@@ -438,7 +440,12 @@ export class CategoriesService {
       }
     }
 
-    return this.prisma.categoryMatch.update({
+    const isRescheduling =
+      data.startTime !== undefined || data.courtId !== undefined;
+    const notifyMoved = isRescheduling
+      ? await this.changeNotifier.prepareMatches([id], userId)
+      : null;
+    const updated = await this.prisma.categoryMatch.update({
       where: { id },
       data: {
         ...(data.courtId !== undefined && { courtId: data.courtId }),
@@ -461,6 +468,8 @@ export class CategoriesService {
         group: true,
       },
     });
+    void notifyMoved?.();
+    return updated;
   }
 
   async deleteMatch(id: string, userId: string, role?: string) {
@@ -506,7 +515,11 @@ export class CategoriesService {
     const tournamentId = (firstMatch.category as { tournamentId: string })
       .tournamentId;
 
-    return this.prisma.$transaction(async (tx) => {
+    const notifyMoved = await this.changeNotifier.prepareMatches(
+      updates.map((update) => update.matchId),
+      userId
+    );
+    const saved = await this.prisma.$transaction(async (tx) => {
       const results: Awaited<ReturnType<typeof tx.categoryMatch.update>>[] = [];
       for (const update of updates) {
         // Verify match belongs to same tournament
@@ -555,6 +568,8 @@ export class CategoriesService {
       }
       return results;
     });
+    void notifyMoved();
+    return saved;
   }
 
   // ─── Live scoring ────────────────────────────────────────────

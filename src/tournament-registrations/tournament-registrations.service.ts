@@ -254,6 +254,7 @@ export class TournamentRegistrationsService {
   async cancel(tournamentId: string, requestId: string, userId: string) {
     const request = await this.prisma.tournamentRegistrationRequest.findUnique({
       where: { id: requestId },
+      include: { tournament: { select: { name: true, hostId: true } } },
     });
     if (!request || request.tournamentId !== tournamentId) {
       throw new NotFoundException('Registration request not found');
@@ -272,6 +273,18 @@ export class TournamentRegistrationsService {
       data: { status: TournamentRegistrationStatus.CANCELLED },
       include: REQUEST_INCLUDE,
     });
+    await this.notifier.withdrawn(
+      {
+        requestId,
+        tournamentId,
+        tournamentName: request.tournament.name,
+        categoryName: cancelled.category.name,
+        requesterId: userId,
+        requesterName: cancelled.user.name,
+        partnerUserIds: cancelled.partnerUserIds,
+      },
+      request.tournament.hostId
+    );
     return withMembersOne(this.prisma, cancelled);
   }
 }

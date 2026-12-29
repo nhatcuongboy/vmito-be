@@ -9,6 +9,8 @@ import { TournamentDuplicationService } from './services/tournament-duplication.
 import { TournamentVenuesService } from './services/tournament-venues.service';
 import { TournamentParticipantsService } from './services/tournament-participants.service';
 import { TournamentCancellationNotifierService } from './services/tournament-cancellation-notifier.service';
+import { TournamentPeopleNotifierService } from './services/tournament-people-notifier.service';
+import { TournamentChangeNotifierService } from './services/tournament-change-notifier.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { TournamentAccessService } from '../common/tournament-access/tournament-access.service';
 import { ScheduleService } from './services/schedule.service';
@@ -80,6 +82,11 @@ describe('TournamentsService venue sync', () => {
         {
           provide: TournamentCancellationNotifierService,
           useValue: { prepare: jest.fn().mockResolvedValue(jest.fn()) },
+        },
+        { provide: TournamentPeopleNotifierService, useValue: {} },
+        {
+          provide: TournamentChangeNotifierService,
+          useValue: { prepareDetails: jest.fn().mockResolvedValue(jest.fn()) },
         },
         { provide: PrismaService, useValue: prisma },
         {

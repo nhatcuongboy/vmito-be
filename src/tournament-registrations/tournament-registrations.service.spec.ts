@@ -9,7 +9,7 @@ import { TournamentRegistrationsService } from './tournament-registrations.servi
 describe('TournamentRegistrationsService', () => {
   let service: TournamentRegistrationsService;
   let prisma: any;
-  let notifier: { submitted: jest.Mock };
+  let notifier: { submitted: jest.Mock; withdrawn: jest.Mock };
   let soloWithdrawal: { withdraw: jest.Mock };
 
   beforeEach(() => {
@@ -60,7 +60,7 @@ describe('TournamentRegistrationsService', () => {
         ),
       },
     };
-    notifier = { submitted: jest.fn() };
+    notifier = { submitted: jest.fn(), withdrawn: jest.fn() };
     soloWithdrawal = { withdraw: jest.fn() };
     service = new TournamentRegistrationsService(
       prisma,
@@ -193,8 +193,27 @@ describe('TournamentRegistrationsService', () => {
         tournamentId: 't1',
         userId: 'u1',
         status: 'PENDING',
+        tournament: { name: 'Open', hostId: 'host' },
+      });
+      prisma.tournamentRegistrationRequest.update.mockResolvedValue({
+        id: 'r1',
+        partnerUserIds: ['u2'],
+        user: { name: 'An' },
+        category: { name: 'MD' },
       });
       await service.cancel('t1', 'r1', 'u1');
+      expect(notifier.withdrawn).toHaveBeenCalledWith(
+        {
+          requestId: 'r1',
+          tournamentId: 't1',
+          tournamentName: 'Open',
+          categoryName: 'MD',
+          requesterId: 'u1',
+          requesterName: 'An',
+          partnerUserIds: ['u2'],
+        },
+        'host'
+      );
       expect(prisma.tournamentRegistrationRequest.update).toHaveBeenCalledWith(
         expect.objectContaining({ data: { status: 'CANCELLED' } })
       );
@@ -210,6 +229,7 @@ describe('TournamentRegistrationsService', () => {
       await expect(service.cancel('t1', 'r1', 'u1')).rejects.toThrow(
         ForbiddenException
       );
+      expect(notifier.withdrawn).not.toHaveBeenCalled();
     });
 
     it('refuses already reviewed requests', async () => {

@@ -17,6 +17,7 @@ describe('ScheduleGeneratorService', () => {
       validationService as never,
       algorithmService as never,
       {} as never,
+      {} as never,
       {} as never
     );
 
