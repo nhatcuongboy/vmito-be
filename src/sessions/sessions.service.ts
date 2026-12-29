@@ -1106,6 +1106,7 @@ export class SessionsService {
       await tx.session.deleteMany({ where: { id: { in: sessionIds } } });
     });
     void notifyDeleted();
+    sessionIds.forEach((id) => this.sessionsGateway.markSessionChanged(id));
 
     return { count: sessionIds.length };
   }
@@ -1148,6 +1149,7 @@ export class SessionsService {
     });
 
     void notifyDeleted();
+    this.sessionsGateway.markSessionChanged(id);
 
     return { message: 'Session and related players deleted successfully' };
   }
