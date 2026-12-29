@@ -118,6 +118,9 @@ export class MySpendingReportService {
    * themselves. Sessions the user hosts are left out entirely: the slots a
    * host registers carry `registeredByUserId = host`, but that money is the
    * host's income, not their spending.
+   *
+   * Removing a session's fee keeps its payment records. The unpaid ones are no
+   * longer owed; money already paid or sent still counts.
    */
   private payableBy(userId: string): Prisma.PaymentRecordWhereInput {
     return {
@@ -127,6 +130,7 @@ export class MySpendingReportService {
       ],
       amount: { gt: 0 },
       player: { registrationStatus: RegistrationStatus.APPROVED },
+      NOT: { status: { in: UNPAID_STATUSES }, session: { feeConfig: null } },
     };
   }
 
