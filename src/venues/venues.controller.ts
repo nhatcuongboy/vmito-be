@@ -318,11 +318,13 @@ export class VenuesController {
   }
 
   @Post()
+  @UseGuards(AdminGuard)
   create(@Body() createVenueDto: CreateVenueDto) {
     return this.venuesService.create(createVenueDto);
   }
 
   @Post('find-or-create')
+  @UseGuards(AdminGuard)
   findOrCreate(@Body() createVenueDto: CreateVenueDto) {
     return this.venuesService.findOrCreate(createVenueDto);
   }
@@ -334,6 +336,7 @@ export class VenuesController {
   }
 
   @Patch(':id')
+  @UseGuards(AdminGuard)
   update(@Param('id') id: string, @Body() updateVenueDto: UpdateVenueDto) {
     return this.venuesService.update(id, updateVenueDto);
   }

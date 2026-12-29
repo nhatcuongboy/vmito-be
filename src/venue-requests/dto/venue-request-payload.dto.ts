@@ -11,6 +11,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { SanitizeRichText } from '../../common/utils/rich-text.utils';
 
 export class SuggestedImageDto {
   @IsString()
@@ -128,6 +129,7 @@ export class VenueRequestPayloadDto {
   @IsEnum(ClosureStatus)
   closureStatus?: ClosureStatus;
 
+  @SanitizeRichText()
   @IsOptional()
   @IsString()
   @MaxLength(5000)
