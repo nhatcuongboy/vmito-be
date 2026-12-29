@@ -235,7 +235,9 @@ export class PushNotificationsService {
           aps: {
             sound: 'default',
             ...(badgeCount != null ? { badge: badgeCount } : {}),
-            ...(isCourtCall ? { interruptionLevel: 'time-sensitive' } : {}),
+            // Apple's own spelling: firebase-admin does not rename this key, and
+            // iOS ignores a camelCase one, leaving the call muted by Focus.
+            ...(isCourtCall ? { 'interruption-level': 'time-sensitive' } : {}),
             // Wakes vmito_app's Notification Service Extension, which
             // downloads `fcm_options.image` and attaches it. Apps without the
             // extension show the text as before.
