@@ -11,6 +11,7 @@ import {
 } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { VenueStatus, ClosureStatus, SportType } from '@prisma/client';
+import { SanitizeRichText } from '../../common/utils/rich-text.utils';
 
 export class CreateVenueDto {
   @ApiProperty({ required: false })
@@ -50,6 +51,7 @@ export class CreateVenueDto {
   acronym?: string;
 
   @ApiProperty({ required: false, description: 'Venue description' })
+  @SanitizeRichText()
   @IsOptional()
   @IsString()
   description?: string;
