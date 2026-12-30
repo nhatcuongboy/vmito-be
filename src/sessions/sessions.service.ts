@@ -6,6 +6,10 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  PUBLIC_HOST_SELECT,
+  toPublicHost,
+} from '../common/utils/public-host.utils';
 import { liveWaitTime } from '../common/wait-time.utils';
 import { CreateSessionDto } from './dto/create-session.dto';
 import { UpdateSessionDto } from './dto/update-session.dto';
@@ -78,14 +82,7 @@ export class SessionsService {
         OR: [{ id: identifier }, { slug: identifier }],
       },
       include: {
-        host: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-          },
-        },
+        host: { select: PUBLIC_HOST_SELECT },
         venue: { omit: VENUE_PUBLIC_OMIT },
         courts: {
           orderBy: {
@@ -310,6 +307,7 @@ export class SessionsService {
 
     return {
       ...session,
+      host: toPublicHost(session.host),
       players: approvedPlayers,
       pendingPlayers: pendingPlayers,
       courts: processedCourts,
