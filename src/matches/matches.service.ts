@@ -418,7 +418,17 @@ export class MatchesService {
       include: {
         players: {
           include: {
-            player: true,
+            player: {
+              select: {
+                id: true,
+                playerNumber: true,
+                name: true,
+                gender: true,
+                level: true,
+                levelDescription: true,
+                courtPosition: true,
+              },
+            },
           },
           orderBy: {
             position: 'asc',

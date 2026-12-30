@@ -60,8 +60,8 @@ export class PlayersController {
   @Public()
   @Get('guest/:id')
   @ApiOperation({ summary: 'Get player info for guest confirm flow' })
-  getPlayerForGuest(@Param('id') id: string) {
-    return this.playersService.getPlayerForGuest(id);
+  getPlayerForGuest(@Param('id') id: string, @Query('code') code?: string) {
+    return this.playersService.getPlayerForGuest(id, code);
   }
 
   @Public()
@@ -257,8 +257,11 @@ export class PlayersController {
   // ============ Parameterized Routes (must come last) ============
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.playersService.findOne(id);
+  findOne(
+    @Param('id') id: string,
+    @CurrentUser() user: { userId: string; role: string }
+  ) {
+    return this.playersService.findOne(id, user);
   }
 
   @Put(':id')

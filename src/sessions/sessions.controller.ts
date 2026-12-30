@@ -586,8 +586,11 @@ export class SessionsController {
   }
 
   @Get(':id/status')
-  getStatus(@Param('id') id: string) {
-    return this.sessionsService.getStatus(id);
+  getStatus(
+    @Param('id') id: string,
+    @CurrentUser() user: { userId: string; role: string }
+  ) {
+    return this.sessionsService.getStatus(id, user);
   }
 
   @Patch('bulk/status')
@@ -641,8 +644,11 @@ export class SessionsController {
   }
 
   @Get(':id/players')
-  getPlayers(@Param('id') id: string) {
-    return this.sessionsService.getPlayers(id);
+  getPlayers(
+    @Param('id') id: string,
+    @CurrentUser() user: { userId: string; role: string }
+  ) {
+    return this.sessionsService.getPlayers(id, user);
   }
 
   @Get(':id/courts')

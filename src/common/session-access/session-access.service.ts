@@ -399,6 +399,18 @@ export class SessionAccessService {
     return !!manager;
   }
 
+  /** Host, system admin or any co-host. False for an anonymous caller. */
+  async canViewAsHost(
+    session: { id: string; hostId: string },
+    user?: { userId: string; role?: string }
+  ): Promise<boolean> {
+    if (!user) return false;
+    return (
+      this.isHostOrAdmin(session.hostId, user.userId, user.role) ||
+      (await this.isManager(session.id, user.userId))
+    );
+  }
+
   /** Sessions a user owns, or co-hosts with `scope` while they are live. */
   managedSessionWhere(
     userId: string,
