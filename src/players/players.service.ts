@@ -15,7 +15,7 @@ import { FeeService } from '../fee/fee.service';
 import { liveWaitTime } from '../common/wait-time.utils';
 import { SessionAccessService } from '../common/session-access/session-access.service';
 import {
-  hideOtherPlayerCodes,
+  hideOtherPlayerContacts,
   type IPlayerViewer,
 } from '../common/utils/player-code.utils';
 import { PlayerClubMembershipService } from './services/player-club-membership.service';
@@ -95,7 +95,7 @@ export class PlayersService {
       throw new NotFoundException('Player not found');
     }
 
-    const [visiblePlayer] = hideOtherPlayerCodes(
+    const [visiblePlayer] = hideOtherPlayerContacts(
       [player],
       viewer,
       await this.sessionAccess.canViewAsHost(player.session, viewer)

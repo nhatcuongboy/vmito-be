@@ -10,28 +10,25 @@ interface IOwnedPlayer {
 }
 
 /**
- * A player row without the code that opens that player's own page. The keys
- * stay, emptied, for released app versions and the web client.
+ * A player row without the code that opens that player's own page and without
+ * their phone number. The keys stay, emptied, for released app versions and the
+ * web client; `phone` is not added to rows that never loaded it.
  */
-export const hidePlayerCode = <T extends object>(
+export const hidePlayerContact = <T extends object>(
   player: T
 ): T & { joinCode: string } => ({
   ...player,
   joinCode: '',
   ...('qrCodeData' in player ? { qrCodeData: null } : {}),
-});
-
-/** The same, also without the contact number. */
-export const hidePlayerContact = <T extends object>(player: T) => ({
-  ...hidePlayerCode(player),
-  phone: null,
+  ...('phone' in player ? { phone: null } : {}),
 });
 
 /**
- * Hides the codes a caller has no use for: whoever runs the session sees them
- * all, a player sees their own and those of the guests they registered.
+ * Hides the codes and phone numbers a caller has no use for: whoever runs the
+ * session sees them all, a player sees their own and those of the guests they
+ * registered.
  */
-export const hideOtherPlayerCodes = <T extends IOwnedPlayer>(
+export const hideOtherPlayerContacts = <T extends IOwnedPlayer>(
   players: T[],
   viewer: IPlayerViewer | undefined,
   canManage: boolean
@@ -43,5 +40,5 @@ export const hideOtherPlayerCodes = <T extends IOwnedPlayer>(
         (player.userId === viewer.userId ||
           player.createdByUserId === viewer.userId)
           ? player
-          : hidePlayerCode(player)
+          : hidePlayerContact(player)
       );

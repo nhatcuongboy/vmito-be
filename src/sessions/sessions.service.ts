@@ -11,7 +11,7 @@ import {
   toPublicHost,
 } from '../common/utils/public-host.utils';
 import { liveWaitTime } from '../common/wait-time.utils';
-import { hideOtherPlayerCodes } from '../common/utils/player-code.utils';
+import { hideOtherPlayerContacts } from '../common/utils/player-code.utils';
 import { CreateSessionDto } from './dto/create-session.dto';
 import { UpdateSessionDto } from './dto/update-session.dto';
 import { CourtDirection, SessionStatus } from '@prisma/client';
@@ -287,18 +287,20 @@ export class SessionsService {
       };
     });
 
-    const allPlayers = hideOtherPlayerCodes(session.players, user, isHost).map(
-      (p) => ({
-        ...p,
-        // registrationStatus is already in the select
-        // The stored counter only used to advance via a per-minute heartbeat
-        // clients called while a page was open (see wait-time.utils.ts); derive
-        // it from waitingSince instead so it's correct with no client polling.
-        // Falls back to the stored value for rows predating that column.
-        // Zero unless the session is IN_PROGRESS — see liveWaitTime.
-        currentWaitTime: liveWaitTime(p, session.status),
-      })
-    );
+    const allPlayers = hideOtherPlayerContacts(
+      session.players,
+      user,
+      isHost
+    ).map((p) => ({
+      ...p,
+      // registrationStatus is already in the select
+      // The stored counter only used to advance via a per-minute heartbeat
+      // clients called while a page was open (see wait-time.utils.ts); derive
+      // it from waitingSince instead so it's correct with no client polling.
+      // Falls back to the stored value for rows predating that column.
+      // Zero unless the session is IN_PROGRESS — see liveWaitTime.
+      currentWaitTime: liveWaitTime(p, session.status),
+    }));
 
     const approvedPlayers = allPlayers.filter(
       (p) => p.registrationStatus === 'APPROVED'

@@ -16,10 +16,7 @@ import {
 import { FeeService } from '../../fee/fee.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { liveWaitTime } from '../../common/wait-time.utils';
-import {
-  hidePlayerCode,
-  hidePlayerContact,
-} from '../../common/utils/player-code.utils';
+import { hidePlayerContact } from '../../common/utils/player-code.utils';
 import { PlayerClubMembershipService } from './player-club-membership.service';
 
 /** A player's state inside a session: check-in, inactive, edits, status lookups. */
@@ -41,7 +38,7 @@ export class PlayerSessionStateService {
   async confirm(id: string, confirmPlayerDto: ConfirmPlayerDto) {
     const player = await this.saveConfirmation(id, confirmPlayerDto);
     return {
-      ...hidePlayerCode(player),
+      ...hidePlayerContact(player),
       phone: confirmPlayerDto.phone ?? null,
     };
   }

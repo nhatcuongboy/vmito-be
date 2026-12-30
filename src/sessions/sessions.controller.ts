@@ -706,8 +706,11 @@ export class SessionsController {
   }
 
   @Get(':id/wait-times')
-  getWaitTimeStats(@Param('id') id: string) {
-    return this.sessionsService.getWaitTimeStats(id);
+  getWaitTimeStats(
+    @Param('id') id: string,
+    @CurrentUser() user: { userId: string; role: string }
+  ) {
+    return this.sessionsService.getWaitTimeStats(id, user);
   }
 
   @Post(':id/cover-photo')
