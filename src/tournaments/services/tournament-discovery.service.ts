@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BrowseTournamentsDto } from '../dto/browse-tournaments.dto';
+import { PUBLIC_HOST_SELECT, withPublicHost } from '../public-host';
 import { VENUE_PUBLIC_OMIT } from '../../venues/venues.service';
 import {
   TournamentStatus,
@@ -271,14 +272,7 @@ export class TournamentDiscoveryService {
     const tournaments = await this.prisma.tournament.findMany({
       where,
       include: {
-        host: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-          },
-        },
+        host: { select: PUBLIC_HOST_SELECT },
         venue: { omit: VENUE_PUBLIC_OMIT },
         tournamentVenues: {
           include: { venue: { omit: VENUE_PUBLIC_OMIT } },
@@ -312,7 +306,7 @@ export class TournamentDiscoveryService {
         : new Set<string>();
 
     const withFavorites = tournaments.map((t) => ({
-      ...t,
+      ...withPublicHost(t),
       isFavorite: favoriteSet.has(t.id),
     }));
     const limit = query.limit;
