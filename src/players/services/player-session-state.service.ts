@@ -453,6 +453,8 @@ export class PlayerSessionStateService {
     const session = await this.prisma.session.findUnique({
       where: { id: player.sessionId },
       include: {
+        // Guests see who runs the session, not the host's contact details
+        host: { select: { id: true, name: true } },
         courts: {
           include: {
             currentMatch: {
