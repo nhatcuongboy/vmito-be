@@ -19,6 +19,7 @@ import { UpdatePlayerInSessionDto } from './dto/update-player-in-session.dto';
 import { JoinByCodeDto } from './dto/join-by-code.dto';
 import { BatchUpdateStatusDto } from './dto/batch-update-status.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { Public } from '../auth/decorators/public.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { SessionStatus } from '@prisma/client';
@@ -292,10 +293,21 @@ export class PlayersController {
     return this.playersService.remove(id);
   }
 
+  // The code is a query parameter, like on the other guest routes: a body field
+  // unknown to an older API is rejected with 400.
   @Public()
+  @UseGuards(OptionalJwtAuthGuard)
   @Post(':id/confirm')
-  @ApiOperation({ summary: 'Confirm player info (guest)' })
-  confirm(@Param('id') id: string, @Body() confirmPlayerDto: ConfirmPlayerDto) {
+  @ApiOperation({
+    summary: 'Confirm player info (player code, the player, or the host)',
+  })
+  async confirm(
+    @Param('id') id: string,
+    @Body() confirmPlayerDto: ConfirmPlayerDto,
+    @Query('code') code?: string,
+    @CurrentUser() user?: { userId: string; role: string }
+  ) {
+    await this.sessionAccess.assertPlayerConfirmAccess(id, code, user);
     return this.playersService.confirm(id, confirmPlayerDto);
   }
 }
