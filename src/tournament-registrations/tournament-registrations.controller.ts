@@ -53,7 +53,10 @@ export class TournamentRegistrationsController {
   }
 
   @Delete('registrations/:requestId')
-  @ApiOperation({ summary: 'Cancel own pending registration request' })
+  @ApiOperation({
+    summary:
+      'Cancel own request: while pending, or approved solo without a partner yet',
+  })
   cancel(
     @Param('tournamentId') tournamentId: string,
     @Param('requestId') requestId: string,

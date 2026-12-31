@@ -152,6 +152,11 @@ export class RentalRefundsService {
     };
   }
 
+  /**
+   * Owes the customer their share of what they paid on a cancelled booking.
+   * Runs again when a proof is approved after the cancellation, so it only
+   * records what earlier refunds do not cover yet.
+   */
   async createRefundForCancellation(
     tx: Prisma.TransactionClient,
     request: {
@@ -179,7 +184,7 @@ export class RentalRefundsService {
       request.paymentRefundAfterPercent ?? DEFAULT_SETTINGS.refundAfterPercent
     );
     if (!amount) return null;
-    const existing = await tx.venueRentalTransaction.findFirst({
+    const recorded = await tx.venueRentalTransaction.findMany({
       where: {
         requestId: request.id,
         purpose: VenueRentalTransactionPurpose.REFUND,
@@ -187,24 +192,33 @@ export class RentalRefundsService {
         isAdjustment: false,
       },
     });
-    if (existing) return existing;
-    const refund = await tx.venueRentalTransaction.create({
-      data: {
-        requestId: request.id,
-        purpose: VenueRentalTransactionPurpose.REFUND,
-        direction: VenueRentalTransactionDirection.OUT,
-        status: VenueRentalTransactionStatus.PENDING,
-        amount,
-        currency: request.confirmedCurrency || 'VND',
-        submittedByUserId: actorId,
-      },
-    });
+    const missing = amount - recorded.reduce((sum, r) => sum + r.amount, 0);
+    if (missing <= 0) return recorded[0] ?? null;
+    const open = recorded.find(
+      (item) => item.status === VenueRentalTransactionStatus.PENDING
+    );
+    const refund = open
+      ? await tx.venueRentalTransaction.update({
+          where: { id: open.id },
+          data: { amount: open.amount + missing },
+        })
+      : await tx.venueRentalTransaction.create({
+          data: {
+            requestId: request.id,
+            purpose: VenueRentalTransactionPurpose.REFUND,
+            direction: VenueRentalTransactionDirection.OUT,
+            status: VenueRentalTransactionStatus.PENDING,
+            amount: missing,
+            currency: request.confirmedCurrency || 'VND',
+            submittedByUserId: actorId,
+          },
+        });
     await this.core.createEvent(
       tx,
       request.id,
       actorId,
       VenueRentalEventType.REFUND_REQUIRED,
-      { refundId: refund.id, amount }
+      { refundId: refund.id, amount: refund.amount }
     );
     return refund;
   }

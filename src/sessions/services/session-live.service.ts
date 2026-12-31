@@ -1,12 +1,20 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { SessionAccessService } from '../../common/session-access/session-access.service';
+import {
+  hideOtherPlayerContacts,
+  type IPlayerViewer,
+} from '../../common/utils/player-code.utils';
 
 /** Read models for a running session: live status, players, courts and matches. */
 @Injectable()
 export class SessionLiveService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly sessionAccess: SessionAccessService
+  ) {}
 
-  async getStatus(id: string) {
+  async getStatus(id: string, viewer?: IPlayerViewer) {
     const session = await this.prisma.session.findUnique({
       where: { id },
       include: {
@@ -100,13 +108,18 @@ export class SessionLiveService {
         .length,
     };
 
+    const canManage = await this.sessionAccess.canViewAsHost(session, viewer);
+
     return {
-      session,
+      session: {
+        ...session,
+        players: hideOtherPlayerContacts(session.players, viewer, canManage),
+      },
       statistics: stats,
     };
   }
 
-  async getPlayers(id: string) {
+  async getPlayers(id: string, viewer?: IPlayerViewer) {
     const session = await this.prisma.session.findUnique({
       where: { id },
     });
@@ -115,7 +128,7 @@ export class SessionLiveService {
       throw new NotFoundException('Session not found');
     }
 
-    return this.prisma.player.findMany({
+    const players = await this.prisma.player.findMany({
       where: {
         sessionId: id,
       },
@@ -144,6 +157,12 @@ export class SessionLiveService {
         playerNumber: 'asc',
       },
     });
+
+    return hideOtherPlayerContacts(
+      players,
+      viewer,
+      await this.sessionAccess.canViewAsHost(session, viewer)
+    );
   }
 
   async getCourts(id: string) {

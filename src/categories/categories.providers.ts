@@ -4,6 +4,10 @@ import { CategoryAccessService } from './services/category-access.service';
 import { CategoryLiveScoringService } from './services/category-live-scoring.service';
 import { CategoryMatchLifecycleService } from './services/category-match-lifecycle.service';
 import { CategoryRegistrationsService } from './services/category-registrations.service';
+import { CategoryPairDrawService } from './services/category-pair-draw.service';
+import { CategoryPairDrawPublishService } from './services/category-pair-draw-publish.service';
+import { PairDrawNotifier } from './services/pair-draw.notifier';
+import { CategoryStageDrawService } from './services/category-stage-draw.service';
 import { CategoryGroupsService } from './services/category-groups.service';
 import { CategoryGroupMatchesService } from './services/category-group-matches.service';
 import { CategoryBracketService } from './services/category-bracket.service';
@@ -22,6 +26,10 @@ export const CATEGORY_SERVICE_PROVIDERS: Provider[] = [
   CategoryLiveScoringService,
   CategoryMatchLifecycleService,
   CategoryRegistrationsService,
+  CategoryPairDrawService,
+  CategoryPairDrawPublishService,
+  PairDrawNotifier,
+  CategoryStageDrawService,
   CategoryGroupsService,
   CategoryGroupMatchesService,
   CategoryBracketService,

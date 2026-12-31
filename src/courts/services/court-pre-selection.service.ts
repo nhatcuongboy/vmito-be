@@ -1,7 +1,9 @@
 import {
+  Inject,
   Injectable,
   NotFoundException,
   BadRequestException,
+  forwardRef,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PreSelectDto } from '../dto/pre-select.dto';
@@ -11,6 +13,7 @@ import {
   parsePreSelectedPlayerIds,
   promotePendingPreSelections,
 } from '../court-pre-selection.helper';
+import { SessionsGateway } from '../../sessions/sessions.gateway';
 import { CourtCallsService } from './court-calls.service';
 import { PreSelectedPlayerInfo } from '../court.types';
 
@@ -19,7 +22,9 @@ import { PreSelectedPlayerInfo } from '../court.types';
 export class CourtPreSelectionService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly calls: CourtCallsService
+    private readonly calls: CourtCallsService,
+    @Inject(forwardRef(() => SessionsGateway))
+    private readonly sessionsGateway: SessionsGateway
   ) {}
 
   async preSelect(id: string, preSelectDto: PreSelectDto) {
@@ -141,6 +146,7 @@ export class CourtPreSelectionService {
       },
     });
 
+    this.sessionsGateway.markSessionChanged(court.sessionId);
     if (isInUse) return updatedCourt;
 
     // The replacement may already be fully free, in which case the court fills
@@ -181,6 +187,7 @@ export class CourtPreSelectionService {
       },
     });
 
+    this.sessionsGateway.markSessionChanged(court.sessionId);
     return updatedCourt;
   }
 

@@ -1,15 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Notification, Prisma } from '@prisma/client';
-import {
-  App,
-  applicationDefault,
-  cert,
-  getApps,
-  initializeApp,
-} from 'firebase-admin/app';
-import { getMessaging, Message, Messaging } from 'firebase-admin/messaging';
+import type { Message, Messaging } from 'firebase-admin/messaging';
 import { PrismaService } from '../prisma/prisma.service';
+import { createPushMessaging } from './firebase-messaging';
 import { NotificationUnreadCountService } from './notification-unread-count.service';
 import { localizePush, normalizePushLocale } from './push-localization';
 
@@ -33,12 +27,11 @@ export class PushNotificationsService {
   private readonly messaging?: Messaging;
 
   constructor(
-    private readonly config: ConfigService,
+    config: ConfigService,
     private readonly prisma: PrismaService,
     private readonly unreadCounts: NotificationUnreadCountService
   ) {
-    const app = this.initializeFirebaseApp();
-    if (app) this.messaging = getMessaging(app);
+    this.messaging = createPushMessaging(config, this.logger);
   }
 
   async send(notification: PushNotification): Promise<void> {
@@ -235,7 +228,9 @@ export class PushNotificationsService {
           aps: {
             sound: 'default',
             ...(badgeCount != null ? { badge: badgeCount } : {}),
-            ...(isCourtCall ? { interruptionLevel: 'time-sensitive' } : {}),
+            // Apple's own spelling: firebase-admin does not rename this key, and
+            // iOS ignores a camelCase one, leaving the call muted by Focus.
+            ...(isCourtCall ? { 'interruption-level': 'time-sensitive' } : {}),
             // Wakes vmito_app's Notification Service Extension, which
             // downloads `fcm_options.image` and attaches it. Apps without the
             // extension show the text as before.
@@ -290,72 +285,5 @@ export class PushNotificationsService {
           : [[key, typeof value === 'string' ? value : JSON.stringify(value)]]
       )
     );
-  }
-
-  private initializeFirebaseApp(): App | undefined {
-    try {
-      const existingApp = getApps().find((app) => app.name === 'vmito-push');
-      if (existingApp) return existingApp;
-
-      const serviceAccountJson = this.config.get<string>(
-        'FIREBASE_SERVICE_ACCOUNT_JSON'
-      );
-      if (serviceAccountJson) {
-        const parsed: unknown = JSON.parse(serviceAccountJson);
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-          throw new Error(
-            'FIREBASE_SERVICE_ACCOUNT_JSON must be a JSON object'
-          );
-        }
-        const serviceAccount = parsed as Record<string, unknown>;
-        const projectId = serviceAccount.project_id;
-        const clientEmail = serviceAccount.client_email;
-        const privateKey = serviceAccount.private_key;
-        if (
-          typeof projectId !== 'string' ||
-          typeof clientEmail !== 'string' ||
-          typeof privateKey !== 'string'
-        ) {
-          throw new Error(
-            'FIREBASE_SERVICE_ACCOUNT_JSON is missing project_id, client_email or private_key'
-          );
-        }
-        return initializeApp(
-          { credential: cert({ projectId, clientEmail, privateKey }) },
-          'vmito-push'
-        );
-      }
-
-      const projectId = this.config.get<string>('FIREBASE_PROJECT_ID');
-      const clientEmail = this.config.get<string>('FIREBASE_CLIENT_EMAIL');
-      const privateKey = this.config.get<string>('FIREBASE_PRIVATE_KEY');
-      if (projectId && clientEmail && privateKey) {
-        return initializeApp(
-          {
-            credential: cert({
-              projectId,
-              clientEmail,
-              privateKey: privateKey.replace(/\\n/g, '\n'),
-            }),
-          },
-          'vmito-push'
-        );
-      }
-
-      if (this.config.get<string>('GOOGLE_APPLICATION_CREDENTIALS')) {
-        return initializeApp(
-          { credential: applicationDefault(), projectId },
-          'vmito-push'
-        );
-      }
-
-      this.logger.warn(
-        'Firebase Admin credentials are not configured; mobile push is disabled'
-      );
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.error(`Could not initialize Firebase Admin: ${message}`);
-    }
-    return undefined;
   }
 }

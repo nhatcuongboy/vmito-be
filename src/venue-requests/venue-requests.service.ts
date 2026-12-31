@@ -17,6 +17,10 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { VenuesService } from '../venues/venues.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import {
+  normalizeAdditionalPhones,
+  type VenuePhone,
+} from '../venues/venue-phones.util';
 import { isSportType } from '../common/utils/sport.utils';
 import {
   ApproveVenueRequestDto,
@@ -28,6 +32,7 @@ import { VenueRequestPayloadDto } from './dto/venue-request-payload.dto';
 import { VenueOwnershipClaimsService } from './venue-ownership-claims.service';
 import { VENUE_REQUEST_INCLUDE } from './venue-request.include';
 import type { VenueRequestWithRelations } from './venue-request.include';
+import { sanitizeRichText } from '../common/utils/rich-text.utils';
 
 type VenuePatchPayload = Partial<{
   name: string;
@@ -40,6 +45,7 @@ type VenuePatchPayload = Partial<{
   numberOfCourts: number;
   openingHours: string;
   phone: string;
+  additionalPhones: VenuePhone[];
   website: string;
   locatedWithin: string;
   bookingPolicy: string;
@@ -223,15 +229,19 @@ export class VenueRequestsService {
 
     const payload = this.sanitizePayload(dto.payload);
     this.validateCreatePayload(payload);
-    // The admin edit form only carries venue fields; keep the submitter's
-    // photos unless the edit explicitly sends its own set.
-    if (!payload.suggestedImages) {
-      const previous = this.sanitizePayload(
-        request.payload as VenueRequestPayloadDto
+    // Admin edit forms may not carry the submitter's photos or extra phone
+    // numbers; keep them unless the edit explicitly sends its own set.
+    const previous = this.sanitizePayload(
+      request.payload as VenueRequestPayloadDto
+    );
+    if (!payload.suggestedImages && previous.suggestedImages) {
+      payload.suggestedImages = previous.suggestedImages;
+    }
+    if (!payload.additionalPhones && previous.additionalPhones) {
+      payload.additionalPhones = normalizeAdditionalPhones(
+        previous.additionalPhones,
+        payload.phone
       );
-      if (previous.suggestedImages) {
-        payload.suggestedImages = previous.suggestedImages;
-      }
     }
 
     return this.prisma.venueRequest.update({
@@ -660,10 +670,22 @@ export class VenueRequestsService {
     assignString('wifiName');
     assignString('wifiPassword');
     assignString('description');
+    // Requests stored before the DTO cleaned this field are approved from here
+    if (sanitized.description) {
+      sanitized.description = sanitizeRichText(sanitized.description);
+    }
     assignString('priceImageUrl');
     assignString('priceImagePublicId');
     assignString('note');
     assignNumber('numberOfCourts');
+
+    // An empty list is kept: it asks to remove the venue's extra numbers.
+    if (Array.isArray(payload?.additionalPhones)) {
+      sanitized.additionalPhones = normalizeAdditionalPhones(
+        payload.additionalPhones,
+        sanitized.phone
+      );
+    }
 
     if (
       payload?.closureStatus &&

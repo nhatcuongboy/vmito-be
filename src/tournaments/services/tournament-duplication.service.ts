@@ -117,6 +117,7 @@ export class TournamentDuplicationService {
             sportType: source.sportType,
             isPublished: false,
             scheduleType: source.scheduleType ?? null,
+            randomCourts: source.randomCourts,
             coverPhoto: copyHomePage ? source.coverPhoto : null,
             coverPhotoPublicId: copyHomePage ? source.coverPhotoPublicId : null,
             youtubeVideoUrls: copyHomePage ? source.youtubeVideoUrls : [],
@@ -153,6 +154,7 @@ export class TournamentDuplicationService {
               formatConfig: c.formatConfig ?? undefined,
               registrationEnabled: c.registrationEnabled,
               maxRegistrations: c.maxRegistrations,
+              allowSoloRegistration: c.allowSoloRegistration,
             },
           });
           catMap.set(c.id, nc.id);

@@ -27,6 +27,7 @@ import { AddTournamentVenueDto } from './dto/add-tournament-venue.dto';
 import { ScoreboardQueryDto } from './dto/scoreboard-query.dto';
 import { SaveTournamentPairDto } from './dto/tournament-pair.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RefreshableOptionalJwtAuthGuard } from '../auth/guards/refreshable-optional-jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
@@ -172,9 +173,10 @@ export class TournamentsController {
   }
 
   @Public()
+  @UseGuards(RefreshableOptionalJwtAuthGuard)
   @Get(':id/players')
-  getPlayers(@Param('id') id: string) {
-    return this.tournamentsService.getPlayers(id);
+  getPlayers(@Param('id') id: string, @CurrentUser() user?: AuthenticatedUser) {
+    return this.tournamentsService.getPlayers(id, user);
   }
 
   @Post(':id/players')
@@ -247,15 +249,24 @@ export class TournamentsController {
   }
 
   @Delete(':id/venues/:venueId')
-  removeVenue(@Param('id') id: string, @Param('venueId') venueId: string) {
-    return this.tournamentsService.removeVenue(id, venueId);
+  removeVenue(
+    @Param('id') id: string,
+    @Param('venueId') venueId: string,
+    @CurrentUser() user: { userId: string }
+  ) {
+    return this.tournamentsService.removeVenue(id, venueId, user.userId);
   }
 
   @Patch(':id/venues/:tournamentVenueId/primary')
   setPrimaryVenue(
     @Param('id') id: string,
-    @Param('tournamentVenueId') tournamentVenueId: string
+    @Param('tournamentVenueId') tournamentVenueId: string,
+    @CurrentUser() user: { userId: string }
   ): Promise<unknown> {
-    return this.tournamentsService.setPrimaryVenue(id, tournamentVenueId);
+    return this.tournamentsService.setPrimaryVenue(
+      id,
+      tournamentVenueId,
+      user.userId
+    );
   }
 }

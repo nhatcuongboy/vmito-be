@@ -4,6 +4,8 @@ export { CreateCategoryRegistrationDto } from './create-category-registration.dt
 export { UpdateGroupDto } from './update-group.dto';
 export { AssignGroupRegistrationDto } from './assign-group-registration.dto';
 export { BulkAssignGroupRegistrationDto } from './bulk-assign-group-registration.dto';
+export { CreateGroupDrawDto } from './create-group-draw.dto';
+export { CreatePairDrawDto } from './create-pair-draw.dto';
 export { AutoAssignDto } from './auto-assign.dto';
 export {
   CreateCategoryMatchDto,

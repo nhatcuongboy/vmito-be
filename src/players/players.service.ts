@@ -13,6 +13,11 @@ import {
 } from '../sessions/sessions.gateway';
 import { FeeService } from '../fee/fee.service';
 import { liveWaitTime } from '../common/wait-time.utils';
+import { SessionAccessService } from '../common/session-access/session-access.service';
+import {
+  hideOtherPlayerContacts,
+  type IPlayerViewer,
+} from '../common/utils/player-code.utils';
 import { PlayerClubMembershipService } from './services/player-club-membership.service';
 import { PlayerRosterService } from './services/player-roster.service';
 import { PlayerRegistrationService } from './services/player-registration.service';
@@ -39,10 +44,11 @@ export class PlayersService {
     private readonly joinRequests: PlayerJoinRequestsService,
     private readonly sessionState: PlayerSessionStateService,
     private readonly self: PlayerSelfService,
-    private readonly stats: PlayerStatsService
+    private readonly stats: PlayerStatsService,
+    private readonly sessionAccess: SessionAccessService
   ) {}
 
-  async findOne(id: string) {
+  async findOne(id: string, viewer?: IPlayerViewer) {
     const player = await this.prisma.player.findUnique({
       where: { id },
       include: {
@@ -53,6 +59,7 @@ export class PlayersService {
             status: true,
             requirePlayerInfo: true,
             clubId: true,
+            hostId: true,
           },
         },
         currentCourt: {
@@ -88,9 +95,15 @@ export class PlayersService {
       throw new NotFoundException('Player not found');
     }
 
+    const [visiblePlayer] = hideOtherPlayerContacts(
+      [player],
+      viewer,
+      await this.sessionAccess.canViewAsHost(player.session, viewer)
+    );
+
     // The stored column is stale; derive the live value like GET /sessions/:id.
     return {
-      ...player,
+      ...visiblePlayer,
       currentWaitTime: liveWaitTime(player, player.session.status),
     };
   }

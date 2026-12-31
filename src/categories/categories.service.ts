@@ -17,9 +17,11 @@ import { UpdatePickleballServeDto } from './dto/update-pickleball-serve.dto';
 import { UpdateSetScoreDto } from './dto/update-set-score.dto';
 import { TournamentAccessService } from '../common/tournament-access/tournament-access.service';
 import { getTournamentSportProfile } from '../tournaments/sport-profiles';
+import { TournamentChangeNotifierService } from '../tournaments/services/tournament-change-notifier.service';
 import {
   PARTICIPANTS_WITH_ROSTER,
   REGISTRATION_ROSTER_INCLUDE,
+  rosterIncludeWithout,
 } from './category-includes';
 import {
   buildCategoryUpdateData,
@@ -27,6 +29,7 @@ import {
   registrationConfigForType,
 } from './category-update.helper';
 import { buildFormatForRound } from './services/bracket-layout';
+import type { ITournamentViewer } from '../tournaments/public-contacts';
 import { CategoryAccessService } from './services/category-access.service';
 import { CategoryLiveScoringService } from './services/category-live-scoring.service';
 import { CategoryMatchLifecycleService } from './services/category-match-lifecycle.service';
@@ -57,7 +60,8 @@ export class CategoriesService {
     private registrations: CategoryRegistrationsService,
     private groups: CategoryGroupsService,
     private groupMatches: CategoryGroupMatchesService,
-    private bracket: CategoryBracketService
+    private bracket: CategoryBracketService,
+    private changeNotifier: TournamentChangeNotifierService
   ) {}
 
   // ─── Category CRUD ─────────────────────────────────────────
@@ -142,6 +146,9 @@ export class CategoriesService {
         ...(dto.maxRegistrations !== undefined && {
           maxRegistrations: dto.maxRegistrations,
         }),
+        ...(dto.allowSoloRegistration !== undefined && {
+          allowSoloRegistration: dto.allowSoloRegistration,
+        }),
       },
       include: {
         _count: {
@@ -221,9 +228,18 @@ export class CategoriesService {
         (type !== category.type ||
           config.registrationMode !== category.registrationMode ||
           config.teamSize !== category.teamSize) &&
-        (await this.prisma.categoryRegistration.count({
+        ((await this.prisma.categoryRegistration.count({
           where: { categoryId: id },
-        })) > 0
+        })) > 0 ||
+          // Approved players still waiting for a partner count too.
+          (await this.prisma.tournamentRegistrationRequest.count({
+            where: {
+              categoryId: id,
+              isSolo: true,
+              status: 'APPROVED',
+              tournamentPlayerId: { not: null },
+            },
+          })) > 0)
       ) {
         throw new BadRequestException(
           'Cannot change registration mode or team size after registrations exist'
@@ -376,11 +392,25 @@ export class CategoriesService {
     });
   }
 
-  async getMatchById(id: string) {
+  /** Players' contact details are only loaded for whoever may score the match. */
+  async getMatchById(id: string, viewer?: ITournamentViewer) {
+    const hideContacts = !(
+      viewer &&
+      (await this.categoryAccess.canScoreMatch(id, viewer.userId, viewer.role))
+    );
     const match = await this.prisma.categoryMatch.findUnique({
       where: { id },
       include: {
-        participants: PARTICIPANTS_WITH_ROSTER,
+        participants: {
+          include: {
+            categoryRegistration: {
+              include: rosterIncludeWithout({
+                email: hideContacts,
+                phone: hideContacts,
+              }),
+            },
+          },
+        },
         court: true,
         group: true,
         category: true,
@@ -426,7 +456,12 @@ export class CategoriesService {
       }
     }
 
-    return this.prisma.categoryMatch.update({
+    const isRescheduling =
+      data.startTime !== undefined || data.courtId !== undefined;
+    const notifyMoved = isRescheduling
+      ? await this.changeNotifier.prepareMatches([id], userId)
+      : null;
+    const updated = await this.prisma.categoryMatch.update({
       where: { id },
       data: {
         ...(data.courtId !== undefined && { courtId: data.courtId }),
@@ -449,6 +484,8 @@ export class CategoriesService {
         group: true,
       },
     });
+    void notifyMoved?.();
+    return updated;
   }
 
   async deleteMatch(id: string, userId: string, role?: string) {
@@ -494,7 +531,11 @@ export class CategoriesService {
     const tournamentId = (firstMatch.category as { tournamentId: string })
       .tournamentId;
 
-    return this.prisma.$transaction(async (tx) => {
+    const notifyMoved = await this.changeNotifier.prepareMatches(
+      updates.map((update) => update.matchId),
+      userId
+    );
+    const saved = await this.prisma.$transaction(async (tx) => {
       const results: Awaited<ReturnType<typeof tx.categoryMatch.update>>[] = [];
       for (const update of updates) {
         // Verify match belongs to same tournament
@@ -543,6 +584,8 @@ export class CategoriesService {
       }
       return results;
     });
+    void notifyMoved();
+    return saved;
   }
 
   // ─── Live scoring ────────────────────────────────────────────

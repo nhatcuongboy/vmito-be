@@ -1,10 +1,13 @@
 import { Test } from '@nestjs/testing';
 import { CategoriesService } from '../categories.service';
 import { CATEGORY_SERVICE_PROVIDERS } from '../categories.providers';
+import { NotificationsService } from '../../notifications/notifications.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { TournamentsGateway } from '../../tournaments/realtime/tournaments.gateway';
 import { TournamentAccessService } from '../../common/tournament-access/tournament-access.service';
 import { ScheduleService } from '../../tournaments/services/schedule.service';
+import { TournamentChangeNotifierService } from '../../tournaments/services/tournament-change-notifier.service';
+import { TournamentPeopleNotifierService } from '../../tournaments/services/tournament-people-notifier.service';
 import { PointsService } from '../../points/points.service';
 import { FakeCategoryDb } from '../testing/fake-category-db';
 
@@ -17,6 +20,7 @@ async function buildService(db: FakeCategoryDb) {
   const moduleRef = await Test.createTestingModule({
     providers: [
       ...CATEGORY_SERVICE_PROVIDERS,
+      { provide: NotificationsService, useValue: {} },
       { provide: PrismaService, useValue: db },
       {
         provide: TournamentsGateway,
@@ -30,6 +34,8 @@ async function buildService(db: FakeCategoryDb) {
         },
       },
       { provide: ScheduleService, useValue: {} },
+      { provide: TournamentChangeNotifierService, useValue: {} },
+      { provide: TournamentPeopleNotifierService, useValue: {} },
       { provide: PointsService, useValue: {} },
     ],
   }).compile();

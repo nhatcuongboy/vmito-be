@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  PUBLIC_HOST_SELECT,
+  toPublicHost,
+} from '../../common/utils/public-host.utils';
 import { FavoriteType } from '@prisma/client';
 import { FavoritesService } from '../../favorites/favorites.service';
 import {
@@ -97,14 +101,7 @@ export class SessionDiscoveryService {
     let sessions = await this.prisma.session.findMany({
       where,
       include: {
-        host: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-          },
-        },
+        host: { select: PUBLIC_HOST_SELECT },
         venue: true,
         feeConfig: true,
         _count: {
@@ -238,6 +235,7 @@ export class SessionDiscoveryService {
     return {
       data: sessionsToReturn.map((s) => ({
         ...s,
+        host: toPublicHost(s.host),
         isFavorite: favoriteSet.has(s.id),
         ...(friendPreviews
           ? { friendPreview: friendPreviews.get(s.id) ?? null }

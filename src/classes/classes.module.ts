@@ -3,6 +3,8 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { FavoritesModule } from '../favorites/favorites.module';
 import { RecommendationsModule } from '../recommendations/recommendations.module';
 import { ActivitiesModule } from '../activities/activities.module';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { ClassRemindersScheduler } from './class-reminders.scheduler';
 import { ClassesController } from './classes.controller';
 import { ClassesService } from './classes.service';
 
@@ -12,8 +14,9 @@ import { ClassesService } from './classes.service';
     FavoritesModule,
     RecommendationsModule,
     ActivitiesModule,
+    NotificationsModule,
   ],
   controllers: [ClassesController],
-  providers: [ClassesService],
+  providers: [ClassesService, ClassRemindersScheduler],
 })
 export class ClassesModule {}

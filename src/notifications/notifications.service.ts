@@ -529,10 +529,19 @@ export class NotificationsService {
         },
       });
     }
+    const { liveActivityStartToken, ...device } = dto;
+    const data = {
+      userId,
+      ...device,
+      // Undefined leaves the stored token alone; '' clears it.
+      ...(liveActivityStartToken !== undefined
+        ? { liveActivityStartToken: liveActivityStartToken || null }
+        : {}),
+    };
     await this.prisma.notificationDevice.upsert({
       where: { token: dto.token },
-      create: { userId, ...dto },
-      update: { userId, ...dto, lastSeenAt: new Date() },
+      create: data,
+      update: { ...data, lastSeenAt: new Date() },
     });
     return { registered: true };
   }
@@ -563,7 +572,14 @@ export class NotificationsService {
     }
     await this.prisma.notificationDevice.upsert({
       where: { token: dto.token },
-      create: { userId: null, ...dto },
+      create: {
+        userId: null,
+        token: dto.token,
+        platform: dto.platform,
+        appVersion: dto.appVersion,
+        locale: dto.locale,
+        deviceId: dto.deviceId,
+      },
       update: {
         platform: dto.platform,
         appVersion: dto.appVersion,

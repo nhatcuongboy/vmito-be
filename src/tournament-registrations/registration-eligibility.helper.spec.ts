@@ -19,9 +19,10 @@ const category = {
   maxRegistrations: null as number | null,
   registrationMode: 'TEAM' as const,
   teamSize: 2,
+  allowSoloRegistration: false,
 };
 
-const noCounts = { matchCount: 0, registrationCount: 0 };
+const noCounts = { matchCount: 0, registrationCount: 0, waitingSoloCount: 0 };
 
 describe('tournamentClosedReason', () => {
   const now = new Date('2026-09-23T10:00:00Z');
@@ -94,7 +95,7 @@ describe('categoryClosedReason', () => {
     expect(
       categoryClosedReason(
         category,
-        { matchCount: 1, registrationCount: 0 },
+        { matchCount: 1, registrationCount: 0, waitingSoloCount: 0 },
         {
           ignoreEnabledFlag: true,
         }
@@ -102,17 +103,35 @@ describe('categoryClosedReason', () => {
     ).toBe('Matches have already been generated for this category');
   });
 
+  it('counts two waiting solo players as one team', () => {
+    const capped = { ...category, maxRegistrations: 3 };
+    const counts = (waitingSoloCount: number) => ({
+      matchCount: 0,
+      registrationCount: 2,
+      waitingSoloCount,
+    });
+    // One waiting: the last slot is half taken.
+    expect(categoryClosedReason(capped, counts(1))).toBe(
+      'This category is full'
+    );
+    expect(categoryClosedReason(capped, counts(1), { solo: true })).toBeNull();
+    // Two waiting: it is gone for everyone.
+    expect(categoryClosedReason(capped, counts(2), { solo: true })).toBe(
+      'This category is full'
+    );
+  });
+
   it('rejects a full category', () => {
     expect(() =>
       assertCategoryAcceptingRegistrations(
         { ...category, maxRegistrations: 2 },
-        { matchCount: 0, registrationCount: 2 }
+        { matchCount: 0, registrationCount: 2, waitingSoloCount: 0 }
       )
     ).toThrow('This category is full');
     expect(
       categoryClosedReason(
         { ...category, maxRegistrations: 2 },
-        { matchCount: 0, registrationCount: 1 }
+        { matchCount: 0, registrationCount: 1, waitingSoloCount: 0 }
       )
     ).toBeNull();
   });

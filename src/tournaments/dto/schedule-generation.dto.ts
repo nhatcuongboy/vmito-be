@@ -92,4 +92,9 @@ export class GenerateScheduleDto {
 
   @IsBoolean()
   keepScheduledMatches!: boolean;
+
+  /** Pick among equally early courts at random instead of in listed order. */
+  @IsOptional()
+  @IsBoolean()
+  randomCourts?: boolean;
 }

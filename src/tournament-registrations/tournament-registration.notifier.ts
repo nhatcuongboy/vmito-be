@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { NotificationType, TournamentPermission } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { storedPushText } from '../notifications/push-localization';
 
 interface RequestContext {
   requestId: string;
@@ -11,6 +12,7 @@ interface RequestContext {
   requesterId: string;
   requesterName: string;
   partnerUserIds: string[];
+  isSolo?: boolean;
 }
 
 /** Best-effort notifications for the self-registration flow — never throws. */
@@ -25,22 +27,7 @@ export class TournamentRegistrationNotifier {
 
   /** Host + managers who can review participants, and the named partners. */
   async submitted(ctx: RequestContext, hostId: string): Promise<void> {
-    const managers = await this.safe(() =>
-      this.prisma.tournamentManager.findMany({
-        where: {
-          tournamentId: ctx.tournamentId,
-          permissions: { has: TournamentPermission.PARTICIPANTS },
-        },
-        select: { userId: true },
-      })
-    );
-    const reviewers = new Set([
-      hostId,
-      ...(managers ?? []).map((m) => m.userId),
-    ]);
-    reviewers.delete(ctx.requesterId);
-
-    for (const userId of reviewers) {
+    for (const userId of await this.reviewerIds(ctx, hostId)) {
       await this.send(
         userId,
         'New tournament registration',
@@ -60,19 +47,37 @@ export class TournamentRegistrationNotifier {
     }
   }
 
+  /** The same people `submitted` told, so none keeps waiting for it. */
+  async withdrawn(ctx: RequestContext, hostId: string): Promise<void> {
+    const action = 'tournament_registration_withdrawn';
+    const { title, message } = storedPushText({
+      action,
+      requesterName: ctx.requesterName,
+      categoryName: ctx.categoryName,
+      tournamentName: ctx.tournamentName,
+    });
+    const reviewers = await this.reviewerIds(ctx, hostId);
+    for (const userId of new Set([...reviewers, ...ctx.partnerUserIds])) {
+      // Clients open the review queue for reviewers, the public page otherwise.
+      const manage = reviewers.has(userId);
+      await this.send(userId, title, message, ctx, action, { manage });
+    }
+  }
+
   async reviewed(
     ctx: RequestContext,
     approved: boolean,
     response?: string | null
   ): Promise<void> {
-    const recipients = approved
-      ? [ctx.requesterId, ...ctx.partnerUserIds]
-      : [ctx.requesterId];
+    // Partners were told they had been entered, so they hear either outcome.
+    const recipients = [ctx.requesterId, ...ctx.partnerUserIds];
     const title = approved
       ? 'Tournament registration approved'
       : 'Tournament registration rejected';
     const message = approved
-      ? `Your registration for ${ctx.categoryName} in ${ctx.tournamentName} was approved.`
+      ? ctx.isSolo
+        ? `Your solo registration for ${ctx.categoryName} in ${ctx.tournamentName} was approved. The organizer will find you a partner.`
+        : `Your registration for ${ctx.categoryName} in ${ctx.tournamentName} was approved.`
       : `Your registration for ${ctx.categoryName} in ${ctx.tournamentName} was rejected.`;
 
     for (const userId of recipients) {
@@ -82,11 +87,31 @@ export class TournamentRegistrationNotifier {
         message,
         ctx,
         approved
-          ? 'tournament_registration_approved'
+          ? ctx.isSolo
+            ? 'tournament_registration_solo_approved'
+            : 'tournament_registration_approved'
           : 'tournament_registration_rejected',
-        response
+        response ? { response } : {}
       );
     }
+  }
+
+  private async reviewerIds(ctx: RequestContext, hostId: string) {
+    const managers = await this.safe(() =>
+      this.prisma.tournamentManager.findMany({
+        where: {
+          tournamentId: ctx.tournamentId,
+          permissions: { has: TournamentPermission.PARTICIPANTS },
+        },
+        select: { userId: true },
+      })
+    );
+    const reviewers = new Set([
+      hostId,
+      ...(managers ?? []).map((m) => m.userId),
+    ]);
+    reviewers.delete(ctx.requesterId);
+    return reviewers;
   }
 
   private async send(
@@ -95,7 +120,7 @@ export class TournamentRegistrationNotifier {
     message: string,
     ctx: RequestContext,
     action: string,
-    response?: string | null
+    extra: { response?: string; manage?: boolean } = {}
   ) {
     await this.safe(() =>
       this.notifications.createForUser(
@@ -111,7 +136,7 @@ export class TournamentRegistrationNotifier {
           categoryName: ctx.categoryName,
           requesterId: ctx.requesterId,
           requesterName: ctx.requesterName,
-          ...(response ? { response } : {}),
+          ...extra,
         },
         { dedupeKey: `${action}:${ctx.requestId}:${userId}` }
       )

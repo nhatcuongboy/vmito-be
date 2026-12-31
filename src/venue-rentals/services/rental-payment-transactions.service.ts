@@ -20,6 +20,7 @@ import {
   SubmitRentalPaymentDto,
 } from '../dto/venue-rental-payment.dto';
 import { RentalPaymentCoreService } from './rental-payment-core.service';
+import { RentalRefundsService } from './rental-refunds.service';
 import { calculateRentalRefund } from '../rental-payment-policy';
 
 /** Payment summary and the payment flow: submit, record cash, approve and reject. */
@@ -28,7 +29,8 @@ export class RentalPaymentTransactionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: VenueAccessService,
-    private readonly core: RentalPaymentCoreService
+    private readonly core: RentalPaymentCoreService,
+    private readonly refunds: RentalRefundsService
   ) {}
 
   async getSummary(id: string, userId: string, role: string) {
@@ -81,14 +83,17 @@ export class RentalPaymentTransactionsService {
               )
             ? 'SUBMITTED'
             : 'UNPAID';
-    const createdRefund = request.transactions.find(
-      (item) =>
-        item.purpose === VenueRentalTransactionPurpose.REFUND &&
-        item.status !== VenueRentalTransactionStatus.CANCELLED
-    );
+    // A proof approved after a completed refund adds a second one.
+    const createdRefund = request.transactions
+      .filter(
+        (item) =>
+          item.purpose === VenueRentalTransactionPurpose.REFUND &&
+          item.status !== VenueRentalTransactionStatus.CANCELLED
+      )
+      .reduce((sum, item) => sum + item.amount, 0);
     const refundEstimate =
       request.status === VenueRentalStatus.CANCELLED && createdRefund
-        ? createdRefund.amount
+        ? createdRefund
         : request.confirmedStartTime && request.paymentRefundCutoffHours != null
           ? calculateRentalRefund(
               approvedIn,
@@ -299,7 +304,18 @@ export class RentalPaymentTransactionsService {
           'Payment has already been processed'
         );
       }
-      this.core.assertPayable(locked, payment.purpose);
+      // The booking can end while its proof waits. The money still arrived, so
+      // approving it records the payment and what is owed back.
+      const isCancelled =
+        locked.status === VenueRentalStatus.CANCELLED &&
+        payment.direction === VenueRentalTransactionDirection.IN;
+      if (!isCancelled) {
+        this.core.assertPayable(
+          locked,
+          payment.purpose,
+          payment.submittedAt ?? undefined
+        );
+      }
       await this.core.assertAmountAvailable(
         tx,
         locked,
@@ -346,14 +362,35 @@ export class RentalPaymentTransactionsService {
           amount: payment.amount,
         }
       );
+      const refund = isCancelled
+        ? await this.refunds.createRefundForCancellation(
+            tx,
+            locked,
+            locked.cancelledByUserId !== null &&
+              locked.cancelledByUserId === locked.requesterId,
+            locked.cancelledAt ?? new Date(),
+            userId
+          )
+        : null;
       return {
         payment: await tx.venueRentalTransaction.findUniqueOrThrow({
           where: { id: payment.id },
         }),
         confirmed,
+        refund,
       };
     });
     this.core.logPayment('approved', result.payment);
+    if (result.refund) {
+      await this.core.notifyManagers(
+        request.venueId,
+        'Có khoản hoàn tiền thuê sân cần xử lý',
+        'Booking đã hủy có khoản hoàn tiền đang chờ xử lý.',
+        id,
+        `payment:${paymentId}:refund-required`,
+        'rental_refund_required'
+      );
+    }
     await this.core.notifyRequester(
       request.requesterId,
       result.confirmed ? 'Đặt cọc đã được duyệt' : 'Thanh toán đã được duyệt',

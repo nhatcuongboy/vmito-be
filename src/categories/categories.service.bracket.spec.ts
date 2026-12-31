@@ -2,10 +2,13 @@ import { BadRequestException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { CategoriesService } from './categories.service';
 import { CATEGORY_SERVICE_PROVIDERS } from './categories.providers';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { TournamentsGateway } from '../tournaments/realtime/tournaments.gateway';
 import { TournamentAccessService } from '../common/tournament-access/tournament-access.service';
 import { ScheduleService } from '../tournaments/services/schedule.service';
+import { TournamentChangeNotifierService } from '../tournaments/services/tournament-change-notifier.service';
+import { TournamentPeopleNotifierService } from '../tournaments/services/tournament-people-notifier.service';
 import { PointsService } from '../points/points.service';
 import { FakeCategoryDb, Row } from './testing/fake-category-db';
 
@@ -20,6 +23,7 @@ async function buildService(db: FakeCategoryDb) {
   const moduleRef = await Test.createTestingModule({
     providers: [
       ...CATEGORY_SERVICE_PROVIDERS,
+      { provide: NotificationsService, useValue: {} },
       { provide: PrismaService, useValue: db },
       {
         provide: TournamentsGateway,
@@ -33,6 +37,8 @@ async function buildService(db: FakeCategoryDb) {
         },
       },
       { provide: ScheduleService, useValue: {} },
+      { provide: TournamentChangeNotifierService, useValue: {} },
+      { provide: TournamentPeopleNotifierService, useValue: {} },
       { provide: PointsService, useValue: {} },
     ],
   }).compile();
@@ -338,6 +344,89 @@ describe('CategoriesService bracket generation (characterization)', () => {
         '#14 GF SCHEDULED BEST_OF_1 GF []',
       ]);
     });
+
+    describe.each(['SINGLE_ELIMINATION', 'DOUBLE_ELIMINATION'])(
+      'regenerating a %s bracket',
+      (format) => {
+        // 6 entrants, so the bracket holds auto-finished BYE matches too.
+        const seedBracket = async (category: Row = {}) => {
+          const cat = db.addCategory({ format, ...category });
+          const catId = cat.id as string;
+          ['r1', 'r2', 'r3', 'r4', 'r5', 'r6'].forEach((id) =>
+            db.addRegistration(catId, id)
+          );
+          await service.completeGroupStage(catId, 'host-1');
+          return catId;
+        };
+
+        it.each([
+          ['live', { status: 'IN_PROGRESS' }],
+          ['scored', { status: 'FINISHED', score: '21-15', winnerId: 'r4' }],
+          [
+            'forfeited',
+            {
+              status: 'FINISHED',
+              score: 'W/O',
+              winnerId: 'r4',
+              isForfeit: true,
+            },
+          ],
+        ])(
+          'refuses and keeps the bracket once a match is %s',
+          async (_, data) => {
+            // create/update set hasGroupStage for every format but single
+            // elimination, so a real double-elimination category carries it.
+            const catId = await seedBracket({
+              hasGroupStage: format === 'DOUBLE_ELIMINATION',
+            });
+            const match = db.matches.find(
+              (m) => m.categoryId === catId && m.status === 'SCHEDULED'
+            )!;
+            Object.assign(match, data);
+            const before = bracketOf(db, catId);
+
+            await expect(
+              service.completeGroupStage(catId, 'host-1')
+            ).rejects.toMatchObject({
+              response: { code: 'HAS_SCORED_ELIMINATION' },
+            });
+
+            expect(bracketOf(db, catId)).toEqual(before);
+            expect(db.matches.find((m) => m.id === match.id)).toMatchObject(
+              data
+            );
+          }
+        );
+
+        it('still rebuilds a bracket whose only finished matches are BYEs', async () => {
+          const catId = await seedBracket();
+          const before = bracketOf(db, catId);
+          const ids = db.matches.map((m) => m.id);
+          expect(before.some((line) => line.includes('score=BYE'))).toBe(true);
+
+          await service.completeGroupStage(catId, 'host-1');
+
+          expect(bracketOf(db, catId)).toEqual(before);
+          expect(db.matches.some((m) => ids.includes(m.id))).toBe(false);
+        });
+
+        it('ignores played matches of another category', async () => {
+          const catId = await seedBracket();
+          const sibling = db.addCategory({});
+          db.addMatch({
+            categoryId: sibling.id,
+            round: 'F',
+            matchNumber: 99,
+            status: 'FINISHED',
+            score: '21-15',
+          });
+
+          await expect(
+            service.completeGroupStage(catId, 'host-1')
+          ).resolves.toBeDefined();
+        });
+      }
+    );
 
     it('needs at least two registrations', async () => {
       const cat = db.addCategory({ format: 'SINGLE_ELIMINATION' });

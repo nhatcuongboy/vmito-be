@@ -11,6 +11,11 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { SanitizeRichText } from '../../common/utils/rich-text.utils';
+import {
+  MAX_ADDITIONAL_PHONES,
+  VenuePhoneDto,
+} from '../../venues/dto/venue-phone.dto';
 
 export class SuggestedImageDto {
   @IsString()
@@ -99,6 +104,14 @@ export class VenueRequestPayloadDto {
   @MaxLength(40)
   phone?: string;
 
+  // Extra numbers besides `phone`. Replaces the whole list; [] clears it.
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_ADDITIONAL_PHONES)
+  @ValidateNested({ each: true })
+  @Type(() => VenuePhoneDto)
+  additionalPhones?: VenuePhoneDto[];
+
   @IsOptional()
   @IsString()
   @MaxLength(500)
@@ -128,6 +141,7 @@ export class VenueRequestPayloadDto {
   @IsEnum(ClosureStatus)
   closureStatus?: ClosureStatus;
 
+  @SanitizeRichText()
   @IsOptional()
   @IsString()
   @MaxLength(5000)

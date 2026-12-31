@@ -7,7 +7,7 @@ import { CategoryType, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateCategoryRegistrationDto } from '../dto/create-category-registration.dto';
 import { ConvertLegacyRegistrationDto } from '../../tournaments/dto/tournament-pair.dto';
-import { MATCH_SCORING_INCLUDE } from '../scoring/match-include';
+import { PUBLIC_MATCH_SCORING_INCLUDE } from '../scoring/match-include';
 import { REGISTRATION_ROSTER_INCLUDE } from '../category-includes';
 import { CategoryAccessService } from './category-access.service';
 
@@ -37,15 +37,7 @@ export class CategoryRegistrationsService {
       where: { id: registrationId },
       include: {
         category: true,
-        player: true,
-        pair: {
-          include: {
-            members: {
-              include: { player: true },
-              orderBy: { position: 'asc' },
-            },
-          },
-        },
+        ...REGISTRATION_ROSTER_INCLUDE,
       },
     });
     if (!registration || registration.categoryId !== categoryId) {
@@ -63,7 +55,7 @@ export class CategoryRegistrationsService {
           some: { categoryRegistrationId: registrationId },
         },
       },
-      include: MATCH_SCORING_INCLUDE,
+      include: PUBLIC_MATCH_SCORING_INCLUDE,
       orderBy: { matchNumber: 'asc' },
     });
   }

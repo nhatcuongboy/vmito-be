@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { CategoryFormat, MatchStatus, Prisma } from '@prisma/client';
+import { Category, CategoryFormat, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PARTICIPANTS_WITH_ROSTER } from '../category-includes';
 import {
@@ -13,10 +13,20 @@ import {
   determineRoundNames,
   nextPowerOf2,
 } from './bracket-layout';
+import {
+  assertBracketNotPlayed,
+  eliminationMatchesWhere,
+} from './bracket-played.guard';
 import { CategoryAccessService } from './category-access.service';
 import { CategoryGroupsService } from './category-groups.service';
 import { CategoryDoubleEliminationService } from './category-double-elimination.service';
 import { CategorySingleEliminationService } from './category-single-elimination.service';
+import { CategoryStageDrawService } from './category-stage-draw.service';
+import {
+  directSeedOrder,
+  drawQualifierOrder,
+  isRandomSeeding,
+} from './stage-draw';
 
 type Db = Prisma.TransactionClient;
 
@@ -34,7 +44,8 @@ export class CategoryBracketService {
     private categoryAccess: CategoryAccessService,
     private groups: CategoryGroupsService,
     private singleElimination: CategorySingleEliminationService,
-    private doubleElimination: CategoryDoubleEliminationService
+    private doubleElimination: CategoryDoubleEliminationService,
+    private stageDraws: CategoryStageDrawService
   ) {}
 
   async getEliminationMatches(categoryId: string) {
@@ -144,27 +155,44 @@ export class CategoryBracketService {
     // was set another way can have it stale. Trusting it alone made this branch
     // fall through to direct elimination and seed ALL registrations (a 16-slot
     // R16 bracket) instead of the group winners. Gate on the format instead.
+    // The flag is wrong the other way round for DOUBLE_ELIMINATION: create and
+    // update set it for every format but SINGLE_ELIMINATION, which sent double
+    // elimination looking for qualifiers of groups that do not exist.
     const usesGroupStage =
-      category.hasGroupStage ||
-      category.format === CategoryFormat.ROUND_ROBIN_TO_SE;
+      category.format === CategoryFormat.ROUND_ROBIN_TO_SE ||
+      (category.hasGroupStage &&
+        category.format !== CategoryFormat.DOUBLE_ELIMINATION);
+    const isRandom = isRandomSeeding(category);
 
     if (usesGroupStage) {
-      const qualifiers = await this.collectGroupQualifiers(
+      let qualifiers = await this.collectGroupQualifiers(
         categoryId,
         category.winnersPerGroup || 2
       );
+      if (isRandom) {
+        const groupCount = await this.prisma.categoryGroup.count({
+          where: { categoryId },
+        });
+        qualifiers = drawQualifierOrder(qualifiers, groupCount);
+      }
 
       // Fill the pre-created shells (preserving any assigned court/time). Fall
-      // back to a full regen when shells are absent or no longer match.
+      // back to a full regen when shells are absent or no longer match. A
+      // random draw also replaces an earlier, unplayed one: filling only the
+      // gaps of another draw could place a team twice.
       const filled = await this.singleElimination.fillEliminationBracket(
         categoryId,
-        qualifiers
+        qualifiers,
+        { replace: isRandom }
       );
-      if (filled) return this.getEliminationMatches(categoryId);
-      return this.singleElimination.generateEliminationBracket(
-        categoryId,
-        qualifiers
-      );
+      const generated = filled
+        ? null
+        : await this.singleElimination.generateEliminationBracket(
+            categoryId,
+            qualifiers
+          );
+      if (isRandom) await this.recordDraw(category, qualifiers, userId);
+      return generated ?? this.getEliminationMatches(categoryId);
     }
 
     // Direct elimination from all registrations
@@ -177,18 +205,36 @@ export class CategoryBracketService {
       throw new BadRequestException('At least 2 registrations are needed');
     }
 
-    const registrationIds = registrations.map((r) => r.id);
+    const registrationIds = directSeedOrder(
+      category,
+      registrations.map((r) => r.id)
+    );
     if (category.format === CategoryFormat.DOUBLE_ELIMINATION) {
       await this.doubleElimination.generateDoubleEliminationBracket(
         categoryId,
         registrationIds
       );
+      if (isRandom) await this.recordDraw(category, registrationIds, userId);
       return this.getEliminationMatches(categoryId);
     }
 
-    return this.singleElimination.generateEliminationBracket(
+    const generated = await this.singleElimination.generateEliminationBracket(
       categoryId,
       registrationIds
+    );
+    if (isRandom) await this.recordDraw(category, registrationIds, userId);
+    return generated;
+  }
+
+  private recordDraw(
+    category: Category,
+    order: (string | null)[],
+    userId?: string
+  ): Promise<void> {
+    return this.stageDraws.recordBracketDraw(
+      category,
+      order.filter((id): id is string => id !== null),
+      userId
     );
   }
 
@@ -252,7 +298,10 @@ export class CategoryBracketService {
     });
     if (!category) return;
 
-    if (category.hasGroupStage) {
+    if (
+      category.hasGroupStage &&
+      category.format !== CategoryFormat.DOUBLE_ELIMINATION
+    ) {
       await this.ensureEliminationShells(categoryId);
       return;
     }
@@ -277,7 +326,10 @@ export class CategoryBracketService {
     });
     if (registrations.length < 2) return;
 
-    const regIds = registrations.map((r) => r.id);
+    const regIds = directSeedOrder(
+      category,
+      registrations.map((r) => r.id)
+    );
     if (category.format === CategoryFormat.DOUBLE_ELIMINATION) {
       await this.doubleElimination.generateDoubleEliminationBracket(
         categoryId,
@@ -289,6 +341,7 @@ export class CategoryBracketService {
         regIds
       );
     }
+    if (isRandomSeeding(category)) await this.recordDraw(category, regIds);
   }
 
   /**
@@ -317,34 +370,13 @@ export class CategoryBracketService {
       );
     }
 
-    // Never overwrite a bracket that has already been played: block the rebuild
-    // if any elimination match is in progress or carries a real result. Auto-BYE
-    // matches (status FINISHED, score 'BYE') are not "played" — they're just
-    // seeding artefacts, so they must not block regeneration.
-    const scored = await this.prisma.categoryMatch.count({
-      where: {
-        categoryId,
-        groupId: null,
-        round: { not: 'GROUP' },
-        OR: [
-          { status: MatchStatus.IN_PROGRESS },
-          { AND: [{ score: { not: null } }, { score: { not: 'BYE' } }] },
-        ],
-      },
-    });
-    if (scored > 0) {
-      throw new BadRequestException({
-        code: 'HAS_SCORED_ELIMINATION',
-        message:
-          'Cannot regenerate the playoff bracket after a playoff match has been started or scored',
-      });
-    }
-
     // Wipe the existing (unscored) shells and rebuild them fresh against the
-    // current advancing-teams configuration, as one atomic swap.
+    // current advancing-teams configuration, as one atomic swap. A bracket that
+    // has already been played is never overwritten.
     await this.prisma.$transaction(async (tx) => {
+      await assertBracketNotPlayed(tx, categoryId);
       await tx.categoryMatch.deleteMany({
-        where: { categoryId, groupId: null, round: { not: 'GROUP' } },
+        where: eliminationMatchesWhere(categoryId),
       });
       await this.createEliminationShells(categoryId, tx);
     }, BRACKET_TRANSACTION_OPTIONS);

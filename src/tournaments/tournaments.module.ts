@@ -13,6 +13,9 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { CategoriesModule } from '../categories/categories.module';
 import { TournamentAccessModule } from '../common/tournament-access/tournament-access.module';
 import { ScheduleGeneratorController } from './controllers/schedule.controller';
+import { CourtDrawsController } from './controllers/court-draws.controller';
+import { CourtDrawService } from './services/court-draw.service';
+import { ScheduleCourtRulesService } from './services/schedule-court-rules.service';
 import { ScheduleGeneratorService } from './services/schedule-generator.service';
 import { ScheduleValidationService } from './services/schedule-validation.service';
 import { ScheduleAlgorithmService } from './services/schedule-algorithm.service';
@@ -46,6 +49,7 @@ import { TournamentCancellationNotifierService } from './services/tournament-can
     TournamentPlayersController,
     TournamentPairsController,
     ScheduleGeneratorController,
+    CourtDrawsController,
   ],
   providers: [
     TournamentCancellationNotifierService,
@@ -57,6 +61,8 @@ import { TournamentCancellationNotifierService } from './services/tournament-can
     TournamentVenuesService,
     TournamentParticipantsService,
     ScheduleGeneratorService,
+    CourtDrawService,
+    ScheduleCourtRulesService,
     ScheduleValidationService,
     ScheduleAlgorithmService,
     TournamentMatchGenerationService,

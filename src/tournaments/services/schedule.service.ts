@@ -4,12 +4,14 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+import { secureIndex } from '../../common/utils/draw-random';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   TournamentCourtStatus,
   MatchStatus,
   ScheduleType,
   Prisma,
+  NotificationType,
 } from '@prisma/client';
 import {
   CourtAvailability,
@@ -24,6 +26,7 @@ import {
   TournamentEventType,
 } from '../realtime/tournaments.gateway';
 import { NotificationsService } from '../../notifications/notifications.service';
+import { storedPushText } from '../../notifications/push-localization';
 
 @Injectable()
 export class ScheduleService {
@@ -444,14 +447,7 @@ export class ScheduleService {
       await this.verifyOwnership(tournamentId, userId, role);
     }
 
-    // Get first available court
-    const availableCourt = await this.prisma.tournamentCourt.findFirst({
-      where: {
-        tournamentId,
-        status: TournamentCourtStatus.AVAILABLE,
-      },
-      orderBy: { courtNumber: 'asc' },
-    });
+    const availableCourt = await this.pickAvailableCourt(tournamentId);
 
     if (!availableCourt) {
       return {
@@ -530,7 +526,7 @@ export class ScheduleService {
     ]);
 
     this.notifyScheduleChanged(tournamentId);
-    void this.notifyMatchParticipants(nextMatch, availableCourt);
+    void this.notifyMatchParticipants(tournamentId, nextMatch, availableCourt);
     return {
       success: true,
       matchId: nextMatch.id,
@@ -539,11 +535,28 @@ export class ScheduleService {
     };
   }
 
+  /** The lowest-numbered free court, or any of them if the host asked for it. */
+  private async pickAvailableCourt(tournamentId: string) {
+    const [tournament, courts] = await Promise.all([
+      this.prisma.tournament.findUnique({
+        where: { id: tournamentId },
+        select: { randomCourts: true },
+      }),
+      this.prisma.tournamentCourt.findMany({
+        where: { tournamentId, status: TournamentCourtStatus.AVAILABLE },
+        orderBy: { courtNumber: 'asc' },
+      }),
+    ]);
+    const isRandom = tournament?.randomCourts && courts.length > 1;
+    return courts.at(isRandom ? secureIndex(courts.length) : 0);
+  }
+
   /**
-   * Push a court-call notification to all registered users in a match.
+   * Notify all registered users in a match that it was called to a court.
    * Fire-and-forget: scheduling must not fail the HTTP response.
    */
   private async notifyMatchParticipants(
+    tournamentId: string,
     match: {
       id: string;
       participants: { categoryRegistrationId: string }[];
@@ -588,17 +601,29 @@ export class ScheduleService {
       const targetUserIds = [...userIds];
       if (targetUserIds.length === 0) return;
 
-      await this.notificationsService.sendPushNotification(targetUserIds, {
-        id: `tournament-match-call-${match.id}`,
-        type: 'TOURNAMENT',
-        title: 'Đến lượt bạn thi đấu!',
-        message: `Trận đấu của bạn đã được xếp vào ${courtName}. Vui lòng chuẩn bị ra sân!`,
-        data: {
-          action: 'tournament_match_calling',
-          matchId: match.id,
-          courtName,
-        },
-      });
+      const data = {
+        action: 'tournament_match_calling',
+        tournamentId,
+        matchId: match.id,
+        courtName,
+      };
+      const { title, message } = storedPushText(data);
+      // Called again (another court) refreshes the same row and pushes again.
+      await Promise.allSettled(
+        targetUserIds.map((userId) =>
+          this.notificationsService.createForUser(
+            userId,
+            NotificationType.TOURNAMENT,
+            title,
+            message,
+            data,
+            {
+              dedupeKey: `tournament-match:${match.id}:call:user:${userId}`,
+              conflictMode: 'COALESCE',
+            }
+          )
+        )
+      );
     } catch {
       // Notifications are best-effort; never fail the auto-assign.
     }

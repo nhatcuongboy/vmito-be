@@ -7,6 +7,7 @@ import { MyTournamentRegistrationsController } from './my-tournament-registratio
 import { TournamentRegistrationReviewController } from './tournament-registration-review.controller';
 import { TournamentRegistrationsService } from './tournament-registrations.service';
 import { TournamentRegistrationReviewService } from './tournament-registration-review.service';
+import { SoloWithdrawalService } from './solo-withdrawal.service';
 import { TournamentRegistrationNotifier } from './tournament-registration.notifier';
 
 @Module({
@@ -19,6 +20,7 @@ import { TournamentRegistrationNotifier } from './tournament-registration.notifi
   providers: [
     TournamentRegistrationsService,
     TournamentRegistrationReviewService,
+    SoloWithdrawalService,
     TournamentRegistrationNotifier,
   ],
 })

@@ -30,4 +30,13 @@ export class RegisterNotificationDeviceDto {
   @IsString()
   @MaxLength(255)
   deviceId?: string;
+
+  /**
+   * iOS push-to-start token for Live Activities. Omit it to keep the stored
+   * one; send an empty string to clear it.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(512)
+  liveActivityStartToken?: string;
 }

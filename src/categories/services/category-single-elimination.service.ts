@@ -6,6 +6,10 @@ import {
   buildBracketSlots,
   buildFormatForRound,
 } from './bracket-layout';
+import {
+  assertBracketNotPlayed,
+  eliminationMatchesWhere,
+} from './bracket-played.guard';
 import { CategoryAccessService } from './category-access.service';
 
 const BRACKET_MATCH_INCLUDE = {
@@ -35,7 +39,8 @@ export class CategorySingleEliminationService {
   /**
    * Replace the category's elimination matches with a fresh single-elimination
    * bracket seeded from `registrationIds` (null = BYE). BYE matches finish at
-   * once and their winner is placed in round two.
+   * once and their winner is placed in round two. Refuses once the existing
+   * bracket has a live or scored match.
    *
    * Returns the matches as created, in match-number order: round-two matches
    * are created before BYE winners are placed, so their `participants` are
@@ -55,9 +60,10 @@ export class CategorySingleEliminationService {
     const formatForRound = buildFormatForRound(category);
 
     return this.prisma.$transaction(async (tx) => {
-      // Delete any existing elimination matches
+      // Delete any existing elimination matches, unless they were played
+      await assertBracketNotPlayed(tx, categoryId);
       await tx.categoryMatch.deleteMany({
-        where: { categoryId, groupId: null, round: { not: 'GROUP' } },
+        where: eliminationMatchesWhere(categoryId),
       });
 
       let globalMatchNumber =
@@ -174,15 +180,21 @@ export class CategorySingleEliminationService {
    * WITHOUT deleting/recreating, so any court/time already assigned is kept.
    * Returns false when shells are absent or their count no longer matches the
    * bracket (e.g. config changed), so the caller can fall back to a full regen.
+   *
+   * Matches that already have teams are left alone, unless `replace` is set:
+   * then the bracket is emptied first, which is refused once it has been played.
    */
   async fillEliminationBracket(
     categoryId: string,
-    registrationIds: (string | null)[]
+    registrationIds: (string | null)[],
+    options: { replace?: boolean } = {}
   ): Promise<boolean> {
     const { bracketSize, totalRounds, roundNames, slots } =
       buildBracketSlots(registrationIds);
 
     return this.prisma.$transaction(async (tx) => {
+      if (options.replace) await this.emptyBracket(tx, categoryId);
+
       const firstRoundMatches = await tx.categoryMatch.findMany({
         where: { categoryId, groupId: null, round: roundNames[0] },
         orderBy: { matchNumber: 'asc' },
@@ -251,5 +263,16 @@ export class CategorySingleEliminationService {
 
       return true;
     }, BRACKET_TRANSACTION_OPTIONS);
+  }
+
+  /** Take every team out of the bracket, keeping the matches' court and time. */
+  private async emptyBracket(tx: Prisma.TransactionClient, categoryId: string) {
+    await assertBracketNotPlayed(tx, categoryId);
+    const bracket = eliminationMatchesWhere(categoryId);
+    await tx.categoryMatchParticipant.deleteMany({ where: { match: bracket } });
+    await tx.categoryMatch.updateMany({
+      where: { ...bracket, score: 'BYE' },
+      data: { status: MatchStatus.SCHEDULED, winnerId: null, score: null },
+    });
   }
 }
