@@ -6,12 +6,16 @@ import {
   IsInt,
   IsEnum,
   IsArray,
+  ArrayMaxSize,
   ArrayNotEmpty,
   Min,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 import { VenueStatus, ClosureStatus, SportType } from '@prisma/client';
 import { SanitizeRichText } from '../../common/utils/rich-text.utils';
+import { MAX_ADDITIONAL_PHONES, VenuePhoneDto } from './venue-phone.dto';
 
 export class CreateVenueDto {
   @ApiProperty({ required: false })
@@ -122,6 +126,19 @@ export class CreateVenueDto {
   @IsOptional()
   @IsString()
   phone?: string;
+
+  @ApiProperty({
+    required: false,
+    type: [VenuePhoneDto],
+    description:
+      'Extra contact numbers besides `phone`. Replaces the whole list; send [] to clear it.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_ADDITIONAL_PHONES)
+  @ValidateNested({ each: true })
+  @Type(() => VenuePhoneDto)
+  additionalPhones?: VenuePhoneDto[];
 
   @ApiProperty({ required: false, example: 'https://example.com' })
   @IsOptional()

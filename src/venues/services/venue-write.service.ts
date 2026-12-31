@@ -11,6 +11,7 @@ import {
   buildVenueSearchTerms,
   type VenueSearchTermsInput,
 } from '../venue-search-terms.util';
+import { normalizeAdditionalPhones } from '../venue-phones.util';
 import {
   DEFAULT_SPORT_TYPE,
   resolveVenueSportTypes,
@@ -184,6 +185,10 @@ export class VenueWriteService {
     return this.prisma.venue.create({
       data: {
         ...createVenueDto,
+        additionalPhones: normalizeAdditionalPhones(
+          createVenueDto.additionalPhones,
+          createVenueDto.phone
+        ),
         ...sportSelection,
         slug,
         district,
@@ -250,6 +255,10 @@ export class VenueWriteService {
         const created = await this.prisma.venue.create({
           data: {
             ...venue,
+            additionalPhones: normalizeAdditionalPhones(
+              venue.additionalPhones,
+              venue.phone
+            ),
             ...sportSelection,
             slug,
             district,
@@ -295,6 +304,8 @@ export class VenueWriteService {
       where: { id },
       select: {
         name: true,
+        phone: true,
+        additionalPhones: true,
         sportType: true,
         sportTypes: true,
         address: true,
@@ -386,6 +397,12 @@ export class VenueWriteService {
       where: { id },
       data: {
         ...updateVenueDto,
+        // Also re-checked when only `phone` changes (older apps send just that),
+        // so the new primary number is never repeated among the extra ones.
+        additionalPhones: normalizeAdditionalPhones(
+          updateVenueDto.additionalPhones ?? existing.additionalPhones,
+          updateVenueDto.phone ?? existing.phone
+        ),
         ...sportSelection,
         ...(district !== undefined ? { district } : {}),
         ...(city !== undefined ? { city } : {}),

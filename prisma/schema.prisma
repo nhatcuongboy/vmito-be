@@ -1046,7 +1046,8 @@ model Venue {
   openingHours          String?
   numberOfCourts        Int?
   status                VenueStatus                  @default(ACTIVE)
-  phone                 String?
+  phone                 String? // Primary contact number (calls, Zalo, SEO)
+  additionalPhones      Json                         @default("[]") // Extra numbers only, never `phone` itself: [{ number, label? }]
   website               String?
   hourlyRateFixed       Int?
   hourlyRateWalkIn      Int?
