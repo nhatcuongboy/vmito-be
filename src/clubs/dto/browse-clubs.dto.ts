@@ -23,7 +23,7 @@ export type ClubActivityPeriodValue = (typeof CLUB_ACTIVITY_PERIODS)[number];
 const toStringArray = ({ value }: { value: unknown }): string[] =>
   Array.isArray(value)
     ? (value as string[])
-    : String(value ?? '')
+    : String((value as string | number | null | undefined) ?? '')
         .split(',')
         .map((entry) => entry.trim())
         .filter(Boolean);

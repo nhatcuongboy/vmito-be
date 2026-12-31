@@ -16,6 +16,7 @@ interface IStoredReview {
   comment: string | null;
   status: ClubReviewStatus;
   createdAt: Date;
+  updatedAt: Date;
 }
 
 type Where = Record<string, unknown>;
@@ -98,13 +99,14 @@ function createFakePrisma() {
         ({
           data,
         }: {
-          data: Omit<IStoredReview, 'id' | 'status' | 'createdAt'>;
+          data: Pick<IStoredReview, 'clubId' | 'userId' | 'rating' | 'comment'>;
         }) => {
           const review: IStoredReview = {
             ...data,
             id: `r${++seq}`,
             status: ClubReviewStatus.VISIBLE,
             createdAt: new Date(2026, 0, seq),
+            updatedAt: new Date(2026, 0, seq),
           };
           reviews.push(review);
           return Promise.resolve(withUser(review));
@@ -164,6 +166,8 @@ describe('ClubReviewsService (member-only)', () => {
     ctx = createFakePrisma();
     ctx.members.set('u1', MemberStatus.ACTIVE);
     ctx.members.set('u2', MemberStatus.ACTIVE);
+    ctx.members.set('u3', MemberStatus.ACTIVE);
+    ctx.members.set('u4', MemberStatus.ACTIVE);
     ctx.members.set('pending', MemberStatus.PENDING);
     ctx.members.set('suspended', MemberStatus.SUSPENDED);
     ctx.members.set('host-1', MemberStatus.ACTIVE);
@@ -297,23 +301,48 @@ describe('ClubReviewsService (member-only)', () => {
 
   it('hides HIDDEN reviews from list, /me and the aggregate; shows them again', async () => {
     const a = await service.create('club-1', { rating: 5 }, user('u1'));
-    await service.create('club-1', { rating: 1 }, user('u2'));
+    const others: string[] = [];
+    for (const id of ['u2', 'u3', 'u4']) {
+      const { review } = await service.create(
+        'club-1',
+        { rating: 1 },
+        user(id)
+      );
+      others.push(review.id);
+    }
 
     await admin.setStatus(a.review.id, ClubReviewStatus.HIDDEN);
-    expect(ctx.club).toMatchObject({ averageRating: 1, reviewCount: 1 });
+    expect(ctx.club).toMatchObject({ averageRating: 1, reviewCount: 3 });
     const page = await service.list('club-1');
-    expect(page.data.map((r) => r.userId)).toEqual(['u2']);
+    expect(page.data.map((r) => r.id).sort()).toEqual(others);
     expect(page.pagination).toEqual({
       page: 1,
       limit: 10,
-      total: 1,
+      total: 3,
       totalPages: 1,
     });
     await expect(service.findMine('club-1', 'u1')).resolves.toBeNull();
 
     await admin.setStatus(a.review.id, ClubReviewStatus.VISIBLE);
-    expect(ctx.club).toMatchObject({ averageRating: 3, reviewCount: 2 });
-    expect((await service.list('club-1')).data).toHaveLength(2);
+    expect(ctx.club).toMatchObject({ averageRating: 2, reviewCount: 4 });
+    expect((await service.list('club-1')).data).toHaveLength(4);
+  });
+
+  it('never exposes the author, and withholds the list below 3 reviews', async () => {
+    await service.create('club-1', { rating: 5 }, user('u1'));
+    await service.create('club-1', { rating: 3 }, user('u2'));
+    const withheld = await service.list('club-1');
+    expect(withheld.data).toEqual([]);
+    expect(withheld.pagination.total).toBe(0);
+    expect(withheld.summary.reviewCount).toBe(2);
+
+    await service.create('club-1', { rating: 4 }, user('u3'));
+    const { data } = await service.list('club-1');
+    expect(data).toHaveLength(3);
+    for (const review of data) {
+      expect(review).not.toHaveProperty('userId');
+      expect(review.user.id).toBe('anonymous');
+    }
   });
 
   it('admin delete recomputes and 404s for unknown ids', async () => {

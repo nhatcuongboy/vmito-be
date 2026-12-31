@@ -28,7 +28,9 @@ describe('SessionsService crawled session names', () => {
 
     expect(session.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ name: 'Kèo sân Sân ABC' }),
+        data: expect.objectContaining({
+          name: 'Kèo sân Sân ABC',
+        }) as unknown,
       })
     );
   });
