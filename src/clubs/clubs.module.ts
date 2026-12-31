@@ -2,6 +2,11 @@ import { Module } from '@nestjs/common';
 import { ClubsController } from './clubs.controller';
 import { ClubsService } from './clubs.service';
 import { ClubAccessService } from './services/club-access.service';
+import { ClubInputService } from './services/club-input.service';
+import { ClubCreateService } from './services/club-create.service';
+import { ClubUpdateService } from './services/club-update.service';
+import { ClubDeleteService } from './services/club-delete.service';
+import { ClubInvitesService } from './services/club-invites.service';
 import { ClubDiscoveryService } from './services/club-discovery.service';
 import { ClubReadService } from './services/club-read.service';
 import { ClubUserService } from './services/club-user.service';
@@ -33,6 +38,11 @@ import { RecommendationsModule } from '../recommendations/recommendations.module
   providers: [
     ClubsService,
     ClubAccessService,
+    ClubInputService,
+    ClubCreateService,
+    ClubUpdateService,
+    ClubDeleteService,
+    ClubInvitesService,
     ClubDiscoveryService,
     ClubReadService,
     ClubUserService,

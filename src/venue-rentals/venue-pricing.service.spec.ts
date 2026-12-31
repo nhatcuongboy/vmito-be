@@ -25,6 +25,7 @@ describe('VenuePricingService', () => {
           currency: 'VND',
           effectiveFrom: new Date('2026-01-01T00:00:00Z'),
           effectiveTo: null,
+          courts: [],
           rules: [
             {
               id: 'rule-1',
@@ -65,6 +66,7 @@ describe('VenuePricingService', () => {
           currency: 'VND',
           effectiveFrom: new Date('2026-01-01T00:00:00Z'),
           effectiveTo: null,
+          courts: [],
           rules: [
             {
               id: 'rule-1',
@@ -148,6 +150,7 @@ describe('VenuePricingService', () => {
           currency: 'VND',
           effectiveFrom: new Date('2026-01-01T00:00:00Z'),
           effectiveTo: null,
+          courts: [],
           rules: [
             {
               id: 'everyday',

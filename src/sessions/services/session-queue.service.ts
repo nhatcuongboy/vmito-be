@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SessionAccessService } from '../../common/session-access/session-access.service';
@@ -57,6 +58,8 @@ export class SessionQueueService {
       where: {
         sessionId: id,
         status: 'WAITING',
+        // A request still awaiting approval is WAITING too.
+        registrationStatus: 'APPROVED',
       },
       orderBy: {
         waitingSince: 'asc',
@@ -91,8 +94,30 @@ export class SessionQueueService {
       const playerIds = players.map((p) => p.id);
 
       // Create match in a transaction
-      const result = await this.prisma.$transaction(
+      const assignment = this.prisma.$transaction(
         async (tx) => {
+          // The lists above were read outside this transaction, and another
+          // manager can assign at the same time: claim the players, then the
+          // court (same order as selectPlayers), or leave both untouched.
+          const claimedPlayers = await tx.player.updateMany({
+            where: {
+              id: { in: playerIds },
+              status: 'WAITING',
+              registrationStatus: 'APPROVED',
+            },
+            data: { status: 'PLAYING' },
+          });
+          if (claimedPlayers.count !== playerIds.length) {
+            throw new ConflictException('Players have just been assigned');
+          }
+          const claimedCourt = await tx.court.updateMany({
+            where: { id: court.id, status: 'EMPTY', currentMatchId: null },
+            data: { status: 'IN_USE' },
+          });
+          if (!claimedCourt.count) {
+            throw new ConflictException('Court has just been taken');
+          }
+
           // 1. Create a new match
           const newMatch = await tx.match.create({
             data: {
@@ -116,13 +141,10 @@ export class SessionQueueService {
 
           await Promise.all(matchPlayerPromises);
 
-          // 3. Update court status
+          // 3. Put the match on the claimed court
           await tx.court.update({
             where: { id: court.id },
-            data: {
-              status: 'IN_USE',
-              currentMatchId: newMatch.id,
-            },
+            data: { currentMatchId: newMatch.id },
           });
 
           // 4. Update player statuses. Per-player, not updateMany:
@@ -157,8 +179,19 @@ export class SessionQueueService {
           timeout: 15000,
         }
       );
+      const result = await assignment.catch((error: unknown) => {
+        // Someone else took this court or these players; the rest may be free.
+        if (error instanceof ConflictException) return null;
+        throw error;
+      });
 
-      createdMatches.push(result);
+      if (result) createdMatches.push(result);
+    }
+
+    if (createdMatches.length === 0) {
+      throw new ConflictException(
+        'Courts or players have just been assigned by someone else'
+      );
     }
 
     return {

@@ -146,7 +146,7 @@ export class ActivityFeedService {
   }
 
   async postClubCoverPhotoUpdated(
-    club: ClubActivityDetails & { image?: string | null },
+    club: ClubActivityDetails,
     actorId: string
   ): Promise<void> {
     await this.postClubMediaUpdated(

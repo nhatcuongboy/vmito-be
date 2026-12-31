@@ -10,6 +10,7 @@ import { AppModule } from './app.module';
 import { buildSwaggerConfig } from './swagger.config';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { TRUSTED_PROXIES } from './common/constants/trusted-proxies';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 
@@ -20,6 +21,9 @@ async function bootstrap() {
     rawBody: true,
   });
   const configService = app.get(ConfigService);
+
+  // nginx forwards the visitor's address; rate limits and audit logs need it.
+  app.set('trust proxy', TRUSTED_PROXIES);
 
   // Security middleware
   app.use(helmet());

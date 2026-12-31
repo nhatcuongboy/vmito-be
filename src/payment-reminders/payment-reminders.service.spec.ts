@@ -20,7 +20,8 @@ describe('PaymentRemindersService', () => {
   const service = new PaymentRemindersService(
     prisma as never,
     paymentsService as never,
-    notifications as never
+    notifications as never,
+    {} as never
   );
 
   beforeEach(() => jest.clearAllMocks());
@@ -48,7 +49,12 @@ describe('PaymentRemindersService', () => {
       NotificationType.PAYMENT,
       'Nhắc nhở thanh toán',
       expect.stringContaining('150.000đ'),
-      { reminderId: 'reminder-1', route: 'reminders' },
+      {
+        reminderId: 'reminder-1',
+        route: 'reminders',
+        action: 'payment_reminder_again',
+        amount: 150_000,
+      },
       {
         dedupeKey: 'payment-reminder:single:payment-1:pending',
         conflictMode: 'COALESCE',

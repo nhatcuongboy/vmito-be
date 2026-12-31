@@ -35,11 +35,16 @@ describe('NotificationsService', () => {
     notifyUser: jest.fn(),
     notifyAllAuthenticatedUsers: jest.fn(),
   };
-  const pushNotifications = { send: jest.fn(), sendMany: jest.fn() };
+  const pushNotifications = {
+    send: jest.fn(),
+    sendMany: jest.fn(),
+    syncBadges: jest.fn().mockResolvedValue(undefined),
+  };
   const service = new NotificationsService(
     prisma as never,
     sessionsGateway as never,
-    pushNotifications as never
+    pushNotifications as never,
+    {} as never
   );
 
   beforeEach(() => jest.clearAllMocks());
@@ -276,7 +281,7 @@ describe('NotificationsService', () => {
           title: campaign.title,
           message: campaign.message,
           data: { link: 'https://vmito.com/tournaments/123' },
-        }),
+        }) as unknown,
       })
     );
   });
@@ -309,6 +314,7 @@ describe('NotificationsService', () => {
       isRead: true,
       createdAt,
     });
+    expect(pushNotifications.syncBadges).toHaveBeenCalledWith(['user-1']);
     expect(prisma.broadcastNotificationUserState.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
@@ -329,6 +335,7 @@ describe('NotificationsService', () => {
     await expect(service.markAllAsRead('user-1')).resolves.toEqual({
       message: 'All notifications marked as read',
     });
+    expect(pushNotifications.syncBadges).toHaveBeenCalledWith(['user-1']);
     const rawInboxCall: unknown =
       prisma.notificationInboxState.upsert.mock.calls[0]?.[0];
     const inboxCall = rawInboxCall as {
