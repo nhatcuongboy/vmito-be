@@ -24,6 +24,17 @@ export const hidePlayerContact = <T extends object>(
 });
 
 /**
+ * A row without the `phone` key. Edit forms send back what they were given, so
+ * where only managers get phones the key has to be missing, not null.
+ */
+export const withoutPhone = <T extends { phone?: string | null }>(
+  player: T
+): Omit<T, 'phone'> & { phone?: string | null } => {
+  const { phone: _phone, ...rest } = player;
+  return rest;
+};
+
+/**
  * Hides the codes and phone numbers a caller has no use for: whoever runs the
  * session sees them all, a player sees their own and those of the guests they
  * registered.

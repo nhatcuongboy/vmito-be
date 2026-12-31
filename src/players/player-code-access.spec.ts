@@ -1,8 +1,10 @@
 import { ForbiddenException } from '@nestjs/common';
+import { RefreshableOptionalJwtAuthGuard } from '../auth/guards/refreshable-optional-jwt-auth.guard';
 import { hideOtherPlayerContacts } from '../common/utils/player-code.utils';
 import { SessionAccessService } from '../common/session-access/session-access.service';
 import { SessionLiveService } from '../sessions/services/session-live.service';
 import { SessionQueueService } from '../sessions/services/session-queue.service';
+import { SessionsController } from '../sessions/sessions.controller';
 import { SessionsService } from '../sessions/sessions.service';
 import { PlayersService } from './players.service';
 import { PlayerSessionStateService } from './services/player-session-state.service';
@@ -110,6 +112,43 @@ describe('who receives a player code and phone', () => {
     expect(phonesOf(status.session.players)).toEqual(expected);
     expect(phonesOf(waits.waitingPlayers)).toEqual(expected);
     expect(phonesOf(waits.playingPlayers)).toEqual(expected);
+  });
+
+  it.each([
+    ['anonymous', undefined, false],
+    ['a player', { userId: 'u-an' }, false],
+    ['the host', { userId: 'host' }, true],
+    ['a co-host', { userId: 'cohost' }, true],
+    ['an admin', { userId: 'x', role: 'ADMIN' }, true],
+  ])('phones in the session detail: %s', async (_name, viewer, visible) => {
+    const pending = makePlayer('cho', { registrationStatus: 'PENDING' });
+    prisma.session.findFirst.mockResolvedValueOnce({
+      ...session,
+      players: [...players, pending],
+    });
+    const detail = await sessions.findOne('s1', undefined, viewer);
+    const rows = [...detail.players, ...detail.pendingPlayers];
+
+    expect(rows).toHaveLength(4);
+    if (visible) {
+      expect(rows.map((row) => row.phone)).toEqual([
+        ...ALL_PHONES,
+        'phone-cho',
+      ]);
+    } else {
+      // Missing rather than null: a form would save null back
+      expect(rows.some((row) => 'phone' in row)).toBe(false);
+    }
+  });
+
+  it('session detail asks for a new token when the one sent has expired', () => {
+    const guards = Reflect.getMetadata(
+      '__guards__',
+      Object.getOwnPropertyDescriptor(SessionsController.prototype, 'findOne')
+        ?.value as object
+    ) as unknown[];
+
+    expect(guards).toEqual([RefreshableOptionalJwtAuthGuard]);
   });
 
   it('wait times: no code for a stranger, all of them for the host', async () => {

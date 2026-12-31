@@ -11,7 +11,10 @@ import {
   toPublicHost,
 } from '../common/utils/public-host.utils';
 import { liveWaitTime } from '../common/wait-time.utils';
-import { hideOtherPlayerContacts } from '../common/utils/player-code.utils';
+import {
+  hideOtherPlayerContacts,
+  withoutPhone,
+} from '../common/utils/player-code.utils';
 import { CreateSessionDto } from './dto/create-session.dto';
 import { UpdateSessionDto } from './dto/update-session.dto';
 import { CourtDirection, SessionStatus } from '@prisma/client';
@@ -166,6 +169,7 @@ export class SessionsService {
             confirmedByPlayer: true,
             requireConfirmInfo: true,
             joinCode: true,
+            phone: true,
             registrationStatus: true,
             isClubMember: true,
             clubId: true,
@@ -292,7 +296,8 @@ export class SessionsService {
       user,
       isHost
     ).map((p) => ({
-      ...p,
+      // The host's edit form is filled from here and saves the phone back
+      ...(isHost ? p : withoutPhone(p)),
       // registrationStatus is already in the select
       // The stored counter only used to advance via a per-minute heartbeat
       // clients called while a page was open (see wait-time.utils.ts); derive
