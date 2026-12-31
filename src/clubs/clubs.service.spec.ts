@@ -12,7 +12,9 @@ describe('ClubDiscoveryService.browsePublicClubs filters', () => {
   const whereFor = async (
     query: Partial<BrowseClubsDto>
   ): Promise<Prisma.ClubWhereInput> => {
-    const findMany = jest.fn().mockResolvedValue([]);
+    const findMany = jest
+      .fn<Promise<unknown[]>, [unknown]>()
+      .mockResolvedValue([]);
     const count = jest.fn().mockResolvedValue(0);
     const prisma = {
       club: { findMany, count },

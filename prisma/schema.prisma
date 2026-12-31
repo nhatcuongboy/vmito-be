@@ -404,6 +404,7 @@ model ChatConversation {
   @@index([recipientId, status, createdAt(sort: Desc)])
   @@index([requesterId, status, createdAt(sort: Desc)])
   @@index([requesterId, requestSentAt])
+  @@index([participantBId])
   @@map("chat_conversations")
 }
 
@@ -792,6 +793,12 @@ model Session {
   @@index([isInternal])
   @@index([clubId])
   @@index([sportType])
+  // Lifecycle cron, every minute. Declared here, not only in SQL: `migrate dev`
+  // dropped the hand-written originals (20260503075659).
+  @@index([status, scheduledStartTime])
+  @@index([status, scheduledEndTime])
+  @@index([hostId])
+  @@index([venueId])
   @@map("sessions")
 }
 
@@ -1810,6 +1817,9 @@ model Player {
   @@unique([sessionId, playerNumber])
   @@index([clubId])
   @@index([profileId])
+  @@index([userId])
+  @@index([createdByUserId])
+  @@index([currentCourtId])
   @@map("players")
 }
 
@@ -1869,6 +1879,7 @@ model Match {
   rankedDisputedById     String?
 
   @@index([rankedStatus, endTime])
+  @@index([sessionId])
   @@map("matches")
 }
 
@@ -1882,6 +1893,7 @@ model MatchPlayer {
 
   @@unique([matchId, playerId])
   @@unique([matchId, position])
+  @@index([playerId])
   @@map("match_players")
 }
 
@@ -2157,6 +2169,7 @@ model CategoryRegistration {
 
   @@unique([categoryId, tournamentPlayerId])
   @@unique([categoryId, tournamentPairId])
+  @@index([tournamentPlayerId])
   @@map("category_registrations")
 }
 
@@ -2260,6 +2273,9 @@ model CategoryMatch {
   participants      CategoryMatchParticipant[]
 
   @@index([refereeId])
+  @@index([categoryId])
+  @@index([groupId])
+  @@index([courtId])
   @@map("category_matches")
 }
 
@@ -2276,6 +2292,7 @@ model CategoryMatchParticipant {
 
   @@unique([matchId, categoryRegistrationId])
   @@unique([matchId, position])
+  @@index([categoryRegistrationId])
   @@map("category_match_participants")
 }
 
@@ -2392,6 +2409,8 @@ model TournamentPlayer {
   pairMembers   TournamentPairMember[]
   soloRequests  TournamentRegistrationRequest[]
 
+  @@index([tournamentId])
+  @@index([userId])
   @@map("tournament_players")
 }
 
@@ -2409,6 +2428,7 @@ model TournamentPair {
   members       TournamentPairMember[]
   registrations CategoryRegistration[]
 
+  @@index([tournamentId])
   @@map("tournament_pairs")
 }
 
@@ -2425,6 +2445,7 @@ model TournamentPairMember {
 
   @@unique([pairId, playerId])
   @@unique([pairId, position])
+  @@index([playerId])
   @@map("tournament_pair_members")
 }
 
@@ -3157,6 +3178,7 @@ model Post {
   @@index([authorId])
   @@index([createdAt])
   @@index([type, activityType])
+  @@index([originalPostId])
   @@map("posts")
 }
 

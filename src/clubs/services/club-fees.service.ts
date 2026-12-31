@@ -288,12 +288,13 @@ export class ClubFeesService {
   async getPerSessionFee(
     clubId: string,
     gender: Gender,
-    sessionDate: Date
+    sessionDate: Date,
+    tx?: Prisma.TransactionClient
   ): Promise<number | null> {
     const month = sessionDate.getMonth() + 1;
     const year = sessionDate.getFullYear();
 
-    const feeConfig = await this.prisma.clubFeeConfig.findUnique({
+    const feeConfig = await (tx || this.prisma).clubFeeConfig.findUnique({
       where: {
         clubId_month_year: { clubId, month, year },
       },

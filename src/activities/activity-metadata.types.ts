@@ -129,8 +129,7 @@ export interface UserRatedMetadata {
 export type ActivityMetadata =
   | SessionCreatedMetadata
   | SessionResultsMetadata
-  | ClubMetadata
-  | ClubMediaUpdatedMetadata
+  | ClubMetadata // also ClubMediaUpdatedMetadata, an alias of it
   | ClassMetadata
   | TournamentCreatedMetadata
   | TournamentFinishedMetadata

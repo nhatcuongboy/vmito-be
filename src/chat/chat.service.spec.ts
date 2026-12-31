@@ -6,6 +6,12 @@ import {
 } from '@prisma/client';
 import { ForbiddenException } from '@nestjs/common';
 import { ChatService } from './chat.service';
+import { ChatAccessService } from './services/chat-access.service';
+import { ChatSessionService } from './services/chat-session.service';
+import { ChatContactsService } from './services/chat-contacts.service';
+import { ChatRequestsService } from './services/chat-requests.service';
+import { ChatDirectService } from './services/chat-direct.service';
+import { ChatBlocksService } from './services/chat-blocks.service';
 import {
   STREAM_PERMISSION,
   VMITO_ACTIVE_PERMISSIONS,
@@ -27,7 +33,7 @@ const chatUser = (id: string, consented: boolean) => ({
 });
 
 const conversation = (
-  status = ChatConversationStatus.PENDING
+  status: ChatConversationStatus = ChatConversationStatus.PENDING
 ): ChatConversation => ({
   id: 'conversation-1',
   participantAId: 'recipient',
@@ -95,12 +101,34 @@ describe('ChatService', () => {
     unblockUser: jest.fn(),
     deleteUserData: jest.fn(),
   };
-  const service = new ChatService(
+  const access = new ChatAccessService(
     prisma as never,
     config as never,
     featureFlags as never,
-    notifications as never,
     stream as never
+  );
+  const service = new ChatService(
+    new ChatSessionService(
+      prisma as never,
+      featureFlags as never,
+      stream as never,
+      access
+    ),
+    new ChatContactsService(
+      prisma as never,
+      featureFlags as never,
+      stream as never,
+      {} as never,
+      access
+    ),
+    new ChatRequestsService(
+      prisma as never,
+      notifications as never,
+      stream as never,
+      access
+    ),
+    new ChatDirectService(prisma as never, stream as never, access),
+    new ChatBlocksService(prisma as never, stream as never, access)
   );
 
   beforeEach(() => {
@@ -193,20 +221,17 @@ describe('ChatService', () => {
     expect(pushData).not.toHaveProperty('cid');
   });
 
-  it('activates each pending request once when terms are accepted', async () => {
-    const pending = conversation();
-    prisma.chatConversation.findMany
-      .mockResolvedValueOnce([pending])
-      .mockResolvedValueOnce([]);
-    prisma.chatConversation.update.mockResolvedValue(
-      conversation(ChatConversationStatus.ACTIVE)
-    );
+  it('leaves pending requests unanswered when terms are accepted', async () => {
+    prisma.chatConversation.findMany.mockResolvedValue([conversation()]);
+    prisma.chatConversation.count.mockResolvedValue(1);
     prisma.user.findUnique.mockResolvedValue(chatUser('recipient', true));
 
     const result = await service.acceptTerms('recipient', termsVersion);
 
-    expect(result.activatedCount).toBe(1);
-    expect(stream.activateChannel).toHaveBeenCalledTimes(1);
+    expect(result.activatedCount).toBe(0);
+    expect(result.pendingRequestCount).toBe(1);
+    expect(stream.activateChannel).not.toHaveBeenCalled();
+    expect(prisma.chatConversation.update).not.toHaveBeenCalled();
     expect(stream.createToken).toHaveBeenCalledTimes(1);
   });
 
@@ -313,15 +338,11 @@ describe('ChatService', () => {
   });
 
   it('keeps pending roles read-only and disables unsupported V1 features', () => {
-    expect(VMITO_PENDING_PERMISSIONS).toEqual([
-      STREAM_PERMISSION.readChannel,
-    ]);
+    expect(VMITO_PENDING_PERMISSIONS).toEqual([STREAM_PERMISSION.readChannel]);
     expect(VMITO_PENDING_PERMISSIONS).not.toContain(
       STREAM_PERMISSION.createMessage
     );
-    expect(VMITO_ACTIVE_PERMISSIONS).toContain(
-      STREAM_PERMISSION.createMessage
-    );
+    expect(VMITO_ACTIVE_PERMISSIONS).toContain(STREAM_PERMISSION.createMessage);
     expect(VMITO_ACTIVE_PERMISSIONS).not.toContain(
       STREAM_PERMISSION.uploadAttachment
     );
