@@ -7,13 +7,10 @@ import {
 import { SportType } from '@prisma/client';
 import {
   DEFAULT_SPORT_TYPE,
+  isPickleballSocialPost,
   normalizeSportType,
 } from '../../common/utils/sport.utils';
-import {
-  MODEL,
-  PICKLEBALL_SOCIAL_PATTERN,
-  getDatePartsInVietnam,
-} from './gemini.constants';
+import { MODEL, getDatePartsInVietnam } from './gemini.constants';
 import { SESSION_EXTRACTION_SCHEMA } from './gemini.schemas';
 import { RawExtractedSession } from './gemini.types';
 import { getLanguageInstruction } from './gemini-language.util';
@@ -70,14 +67,14 @@ STEP 2 — If isRecruitmentPost is true, extract every session detail that is ex
 
 Field guidance:
 - name: Session name. If the post has no title, create a short descriptive name from venue + time, but do not invent hidden facts.
-- sportType: BADMINTON when the post is about badminton ("cầu lông", "badminton", shuttlecock/cầu brands, levels like TBY/TB+), PICKLEBALL when it is about pickleball ("pickleball", "pickle", "bóng nhựa", paddle/vợt pickleball, or "social" — used in the crawled groups as shorthand for a pickleball social-play session). Use null if the sport is not stated and cannot be inferred confidently — do not guess.
+- sportType: BADMINTON when the post is about badminton ("cầu lông", "badminton", shuttlecock/cầu brands, levels like TBY/TB+), PICKLEBALL when it is about pickleball ("pickleball", "pickle", "bóng nhựa", paddle/vợt pickleball, or "social" — used in the crawled groups as shorthand for a pickleball social-play session), TENNIS when it is about tennis ("tennis", "quần vợt", "banh nỉ", NTRP ratings such as 3.0/3.5). A venue merely called "sân tennis" does not make a badminton or pickleball post a tennis post. Use null if the sport is not stated and cannot be inferred confidently — do not guess.
 - description: Public details from the post that help players understand the session.
 - notes: Operational/private notes, special rules, reminders, or fee caveats from the post.
 - location: This is the Session.location / "Địa điểm" field shown in the session form. Extract the display location exactly as well as possible. Prefer venue name plus address/area if present, for example "Sân ABC, Quận 7" or "Sân ABC, 123 Nguyễn Văn Linh, Quận 7". Do not put unrelated notes here.
 - venue: Structured venue data for matching against the database. venue.name is the court/venue name only; venue.address is the full address if available; district/city are administrative areas.
 - startTime/endTime: ISO 8601 datetime strings. If only time is given (e.g. "18h-20h") and no calendar date is mentioned, combine it with current date ${currentDate.date}. If date is mentioned without year, use year ${currentDate.year}. Use Vietnam time.
 - sessionDuration: Duration in minutes if explicitly stated or computable from startTime/endTime.
-- requiredLevels: Array of level short labels. Use only: Y-, Y, Y+, TBY, TB-, TB, TB+, K, BC, CN. For ranges, include every level in the range, e.g. "Yếu- đến TBY" -> ["Y-","Y","Y+","TBY"] and "TB- đến Khá" -> ["TB-","TB","TB+","K"]. Return null if all levels are welcome or no level is mentioned.
+- requiredLevels: Array of level short labels. Use only: Y-, Y, Y+, TBY, TB-, TB, TB+, K, BC, CN. For ranges, include every level in the range, e.g. "Yếu- đến TBY" -> ["Y-","Y","Y+","TBY"] and "TB- đến Khá" -> ["TB-","TB","TB+","K"]. Return null if all levels are welcome or no level is mentioned, and for tennis ratings (NTRP or point totals), which do not map onto these labels.
 - numberOfCourts: Number of courts if mentioned. For "2 sân (3 và 4)", this is 2.
 - courtNames: Actual specific court numbers/names from the post, not generated sequence numbers. For "2 sân (3 và 4)", return ["3","4"]; for "sân A và B", return ["A","B"].
 - courts: If specific courts are known, return matching court objects. Numeric court names should use that actual number as courtNumber; non-numeric court names can use sequential courtNumber with courtName set.
@@ -124,7 +121,7 @@ Important rules:
     // "Social" posts from the configured Facebook groups are pickleball
     // recruitment posts. Apply this before venue matching so only pickleball
     // venues are considered, even if the model returned null or BADMINTON.
-    if (PICKLEBALL_SOCIAL_PATTERN.test(articleContent)) {
+    if (isPickleballSocialPost(articleContent)) {
       extracted.sportType = SportType.PICKLEBALL;
     }
 

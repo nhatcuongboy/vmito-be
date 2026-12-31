@@ -73,6 +73,7 @@ export class ClubDiscoveryService {
       favoriteOnly,
       joinableOnly,
       levels,
+      sportType,
       activeDays,
       activePeriods,
     } = query;
@@ -206,6 +207,18 @@ export class ClubDiscoveryService {
       });
     }
 
+    if (sportType?.length) {
+      andConditions.push({
+        OR: [
+          { sportTypes: { hasSome: sportType } },
+          {
+            sportTypes: { isEmpty: true },
+            defaultVenue: { sportTypes: { hasSome: sportType } },
+          },
+        ],
+      });
+    }
+
     if (
       (activeDays && activeDays.length > 0) ||
       (activePeriods && activePeriods.length > 0)
@@ -320,6 +333,7 @@ export class ClubDiscoveryService {
       images: club.images,
       logo: club.logo,
       location: club.location,
+      sportTypes: club.sportTypes,
       joinPolicy: club.joinPolicy,
       maxMembers: club.maxMembers,
       memberCount: club._count.members + (guestProfileCounts.get(club.id) ?? 0),

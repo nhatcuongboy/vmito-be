@@ -4,12 +4,14 @@ import {
   ConflictException,
   BadRequestException,
 } from '@nestjs/common';
-import { Role, Gender } from '@prisma/client';
+import { Role, Gender, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { CreateUserDto } from './dto/create-user.dto';
 import * as bcrypt from 'bcryptjs';
 import { removeVietnameseTones } from '../common/utils/string.utils';
+import { SPORT_LEVELS_SELECT } from '../common/utils/sport-level.utils';
+import { sportLevelsUpdateData } from './sport-levels.helper';
 import { ActivityFeedService } from '../activities/activity-feed.service';
 import { ChatService } from '../chat/chat.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
@@ -34,6 +36,7 @@ export class UsersService {
     coverPhotoPublicId: true,
     gender: true,
     level: true,
+    sportLevels: SPORT_LEVELS_SELECT,
     levelDescription: true,
     phone: true,
     emailVerified: true,
@@ -340,6 +343,7 @@ export class UsersService {
         role: true,
         gender: true,
         level: true,
+        sportLevels: SPORT_LEVELS_SELECT,
         levelDescription: true,
         phone: true,
         createdAt: true,
@@ -429,8 +433,10 @@ export class UsersService {
     }
 
     // Hash password if updating
-    const data: UpdateUserDto & { password?: string; searchTerms?: string } = {
-      ...updateUserDto,
+    const { sportLevels, ...profile } = updateUserDto;
+    const data: Prisma.UserUpdateInput = {
+      ...profile,
+      ...sportLevelsUpdateData(id, sportLevels),
     };
     if (updateUserDto.password) {
       data.password = await bcrypt.hash(updateUserDto.password, 12);
@@ -553,6 +559,7 @@ export class UsersService {
       this.prisma.refreshToken.deleteMany({ where: { userId } }),
       this.prisma.authSession.deleteMany({ where: { userId } }),
       this.prisma.account.deleteMany({ where: { userId } }),
+      this.prisma.userSportLevel.deleteMany({ where: { userId } }),
       this.prisma.notification.deleteMany({ where: { userId } }),
       this.prisma.chatConversation.deleteMany({
         where: {

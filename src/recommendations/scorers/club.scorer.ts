@@ -1,3 +1,4 @@
+import { SportType } from '@prisma/client';
 import {
   Recommendation,
   UserRecommendationContext,
@@ -18,6 +19,7 @@ const FRIENDS_FOR_FULL_SCORE = 3;
 
 export interface ScorableClub {
   hostId: string;
+  sportTypes: SportType[];
   requiredLevels: number[];
   sessionCount: number;
   defaultVenueId: string | null;
@@ -50,7 +52,9 @@ export function scoreClub(
 ): Recommendation {
   const builder = new ScoreBuilder();
 
-  builder.add(0.25, levelScore(ctx, club.requiredLevels), {
+  // Only a single-sport club says which of the viewer's levels applies.
+  const sport = club.sportTypes.length === 1 ? club.sportTypes[0] : null;
+  builder.add(0.25, levelScore(ctx, club.requiredLevels, sport), {
     code: 'LEVEL_MATCH',
   });
 

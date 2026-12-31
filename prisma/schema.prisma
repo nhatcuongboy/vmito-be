@@ -39,6 +39,7 @@ model User {
   updatedAt DateTime @updatedAt
 
   // Relations
+  sportLevels                    UserSportLevel[]
   playerRecords                  Player[]
   hostedSessions                 Session[]                        @relation("HostedSessions")
   hostedClasses                  Class[]                          @relation("HostedClasses")
@@ -676,6 +677,23 @@ model LevelDescription {
   @@map("level_descriptions")
 }
 
+// A user's level in one sport, on the shared `level_definitions` ladder.
+// `User.level` stays the general level: it is the badminton level and the
+// fallback for sports without a row here, so BADMINTON is never stored.
+model UserSportLevel {
+  id        String    @id @default(cuid())
+  userId    String
+  sport     SportType
+  level     Int
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, sport])
+  @@map("user_sport_levels")
+}
+
 model LevelDefinition {
   id         Int      @id
   code       String   @unique
@@ -1295,6 +1313,7 @@ model VenueCourt {
   code         String
   status       VenueCourtStatus @default(ACTIVE)
   displayOrder Int              @default(0)
+  sportType    SportType? // null = any sport the venue offers
   notes        String?
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
@@ -2023,6 +2042,7 @@ enum TournamentStatus {
 enum SportType {
   BADMINTON
   PICKLEBALL
+  TENNIS // gated by the TENNIS_ENABLED flag, see SportAvailabilityService
 }
 
 // Per-tournament permission scopes that a host can grant to a manager.
@@ -2736,6 +2756,7 @@ model Club {
   location       String? // Primary location/venue
   defaultVenueId String? // Link to default venue
   requiredLevels Int[]          @default([]) // Array of level IDs (empty = all)
+  sportTypes     SportType[]    @default([]) // Sports the club plays (empty = not declared)
   socialLinks    Json? // Social media links (facebook, zalo, tiktok, instagram, youtube, website, other)
   // Member activity badges ("Nhãn hoạt động"): off hides every badge of this
   // club in every API and stops earned-badge notifications.
@@ -2774,6 +2795,7 @@ model Club {
   @@unique([hostId, name])
   @@index([hostId])
   @@index([isPublic])
+  @@index([sportTypes], type: Gin)
   @@map("clubs")
 }
 

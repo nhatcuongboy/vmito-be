@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { FavoriteType, RatingType, SportType } from '@prisma/client';
+import { SPORT_LEVELS_SELECT } from '../common/utils/sport-level.utils';
 import { PrismaService } from '../prisma/prisma.service';
 import { UserRecommendationContext } from './recommendation.types';
 import {
@@ -25,7 +26,11 @@ export class UserRecommendationContextService {
       await Promise.all([
         this.prisma.user.findUnique({
           where: { id: userId },
-          select: { level: true, gender: true },
+          select: {
+            level: true,
+            sportLevels: SPORT_LEVELS_SELECT,
+            gender: true,
+          },
         }),
         this.prisma.player.findMany({
           where: {
@@ -134,6 +139,7 @@ export class UserRecommendationContextService {
     return {
       userId,
       level: user?.level ?? null,
+      sportLevels: user?.sportLevels ?? [],
       gender: user?.gender ?? null,
       lat: location.lat ?? null,
       lng: location.lng ?? null,

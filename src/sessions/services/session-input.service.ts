@@ -14,12 +14,16 @@ import {
   normalizeSportType,
   resolveVenueSportTypes,
 } from '../../common/utils/sport.utils';
+import { SportAvailabilityService } from '../../feature-flags/sport-availability.service';
 import { generateSessionAccessCode } from '../utils/session-access-code.util';
 
 /** Input normalisation shared by create, update and bulk creation: access codes, sport type and location resolution. */
 @Injectable()
 export class SessionInputService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly sportAvailability: SportAvailabilityService
+  ) {}
 
   /**
    * Generates a unique uppercase 8-character access code for an internal session.
@@ -43,11 +47,28 @@ export class SessionInputService {
   /**
    * Resolves a session's sport. An explicitly requested sport must be offered by the
    * venue; when the client sends none (older clients), the venue decides.
+   * `currentSportType` is the stored sport on updates, which stays allowed even
+   * when that sport is switched off.
    */
   async resolveSessionSportType(
     venueId: string | null | undefined,
     requestedSportType: SportType | undefined,
-    client: Prisma.TransactionClient | PrismaService = this.prisma
+    client: Prisma.TransactionClient | PrismaService = this.prisma,
+    currentSportType?: SportType
+  ): Promise<SportType> {
+    const sportType = await this.matchVenueSport(
+      venueId,
+      requestedSportType,
+      client
+    );
+    await this.sportAvailability.assertAvailable(sportType, currentSportType);
+    return sportType;
+  }
+
+  private async matchVenueSport(
+    venueId: string | null | undefined,
+    requestedSportType: SportType | undefined,
+    client: Prisma.TransactionClient | PrismaService
   ): Promise<SportType> {
     if (!venueId) return requestedSportType ?? DEFAULT_SPORT_TYPE;
 

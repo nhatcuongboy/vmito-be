@@ -3,7 +3,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { VenueCourtStatus, VenueRentalAllocationStatus } from '@prisma/client';
+import {
+  SportType,
+  VenueCourtStatus,
+  VenueRentalAllocationStatus,
+} from '@prisma/client';
+import { venueSupportsSport } from '../../common/utils/sport.utils';
 import { PrismaService } from '../../prisma/prisma.service';
 import { VenueAccessService } from '../../venues/venue-access.service';
 import {
@@ -42,6 +47,7 @@ export class VenueCourtSetupService {
     role: string
   ) {
     await this.access.assertOwner(venueId, userId, role);
+    await this.assertVenueSport(venueId, dto.sportType);
     const court = await this.prisma.venueCourt.create({
       data: {
         venueId,
@@ -49,6 +55,7 @@ export class VenueCourtSetupService {
         code: dto.code.trim(),
         status: dto.status,
         displayOrder: dto.displayOrder,
+        sportType: dto.sportType,
         notes: dto.notes?.trim() || null,
       },
     });
@@ -65,6 +72,7 @@ export class VenueCourtSetupService {
   ) {
     await this.access.assertOwner(venueId, userId, role);
     await this.ensureCourt(venueId, courtId);
+    await this.assertVenueSport(venueId, dto.sportType);
     const court = await this.prisma.venueCourt.update({
       where: { id: courtId },
       data: {
@@ -74,6 +82,7 @@ export class VenueCourtSetupService {
         ...(dto.displayOrder !== undefined
           ? { displayOrder: dto.displayOrder }
           : {}),
+        ...(dto.sportType !== undefined ? { sportType: dto.sportType } : {}),
         ...(dto.notes !== undefined ? { notes: dto.notes.trim() || null } : {}),
       },
     });
@@ -112,6 +121,17 @@ export class VenueCourtSetupService {
       : await this.prisma.venueCourt.delete({ where: { id: courtId } });
     await this.syncCapacity(venueId);
     return result;
+  }
+
+  private async assertVenueSport(
+    venueId: string,
+    sport: SportType | null | undefined
+  ) {
+    if (!sport) return;
+    const venue = await this.access.ensureVenue(venueId);
+    if (!venueSupportsSport(venue, sport)) {
+      throw new BadRequestException(`This venue does not offer ${sport}`);
+    }
   }
 
   async getOperatingPeriods(venueId: string) {

@@ -8,6 +8,7 @@ import {
   Category,
   CategoryRegistrationMode,
   Prisma,
+  SportType,
   TournamentRegistrationStatus,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -29,6 +30,10 @@ import {
   withMembers,
   withMembersOne,
 } from './registration.queries';
+import {
+  SPORT_LEVELS_SELECT,
+  levelForSport,
+} from '../common/utils/sport-level.utils';
 import { TournamentRegistrationNotifier } from './tournament-registration.notifier';
 
 type Db = Prisma.TransactionClient;
@@ -40,6 +45,7 @@ const PLAYER_USER_SELECT = {
   phone: true,
   gender: true,
   level: true,
+  sportLevels: SPORT_LEVELS_SELECT,
   levelDescription: true,
   image: true,
 } satisfies Prisma.UserSelect;
@@ -143,6 +149,7 @@ export class TournamentRegistrationReviewService {
               tx,
               tournamentId,
               byId.get(id)!,
+              tournament.sportType,
               id === request.userId ? request.phone : null
             )
           );
@@ -214,7 +221,13 @@ export class TournamentRegistrationReviewService {
   ) {
     const tournament = await this.prisma.tournament.findUnique({
       where: { id: tournamentId },
-      select: { id: true, name: true, hostId: true, status: true },
+      select: {
+        id: true,
+        name: true,
+        hostId: true,
+        status: true,
+        sportType: true,
+      },
     });
     if (!tournament) throw new NotFoundException('Tournament not found');
     await this.access.assertManageAccess({
@@ -315,6 +328,7 @@ export class TournamentRegistrationReviewService {
     db: Db,
     tournamentId: string,
     user: PlayerSourceUser,
+    sport: SportType,
     phone: string | null
   ) {
     const existing = await db.tournamentPlayer.findFirst({
@@ -331,7 +345,7 @@ export class TournamentRegistrationReviewService {
         email: user.email,
         phone: phone ?? user.phone,
         gender: user.gender,
-        level: user.level,
+        level: levelForSport(user, sport),
         levelDescription: user.levelDescription,
         // URL only — never the account's Cloudinary publicId, so replacing the
         // player avatar can't delete the user's own image.

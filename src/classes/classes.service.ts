@@ -13,6 +13,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { ActivityFeedService } from '../activities/activity-feed.service';
 import { FavoritesService } from '../favorites/favorites.service';
+import { SportAvailabilityService } from '../feature-flags/sport-availability.service';
 import { VALID_LEVELS } from '../common/constants/level.constants';
 import { distanceKm } from '../common/utils/geo.utils';
 import {
@@ -54,7 +55,8 @@ export class ClassesService {
     private readonly prisma: PrismaService,
     private readonly favorites: FavoritesService,
     private readonly recommendationContext: UserRecommendationContextService,
-    private readonly activityFeedService: ActivityFeedService
+    private readonly activityFeedService: ActivityFeedService,
+    private readonly sportAvailability: SportAvailabilityService
   ) {}
 
   private readonly publicInclude = {
@@ -225,6 +227,7 @@ export class ClassesService {
     if (!user) throw new NotFoundException('User not found');
     if (!location)
       throw new BadRequestException('A venue or custom location is required');
+    await this.sportAvailability.assertAvailable(dto.sportType);
     const slug = await this.uniqueSlug(dto.name);
     const searchTerms = removeVietnameseTones(
       `${dto.name} ${dto.description ?? ''} ${location.locationText} ${dto.contactName ?? user.name}`
@@ -537,6 +540,10 @@ export class ClassesService {
     if (!current) throw new NotFoundException('Class not found');
     this.assertOwner(current, userId, role);
     this.validateInput(dto);
+    await this.sportAvailability.assertAvailable(
+      dto.sportType,
+      current.sportType
+    );
     const location =
       dto.venueId !== undefined || dto.customLocation !== undefined
         ? await this.locationData(dto)

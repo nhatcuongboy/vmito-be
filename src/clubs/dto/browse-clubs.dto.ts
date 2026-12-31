@@ -6,9 +6,11 @@ import {
   Max,
   IsNumber,
   IsBoolean,
+  IsEnum,
   IsIn,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
+import { SportType } from '@prisma/client';
 
 export const CLUB_ACTIVITY_PERIODS = [
   'morning',
@@ -96,6 +98,13 @@ export class BrowseClubsDto {
   @Min(1, { each: true })
   @Max(10, { each: true })
   levels?: number[];
+
+  // Sports the club plays, comma-separated (e.g. "BADMINTON,TENNIS"). A club
+  // that has not declared any matches through its default venue's sports.
+  @IsOptional()
+  @Transform(toStringArray)
+  @IsEnum(SportType, { each: true })
+  sportType?: SportType[];
 
   // Weekday numbers the club has an active recurring schedule on,
   // comma-separated. 0 = Sunday … 6 = Saturday (matches `ClubSchedule.dayOfWeek`).

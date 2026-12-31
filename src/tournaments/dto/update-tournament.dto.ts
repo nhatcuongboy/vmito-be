@@ -2,6 +2,7 @@ import {
   IsString,
   IsOptional,
   IsDateString,
+  IsEnum,
   IsIn,
   IsBoolean,
   IsEmail,
@@ -9,6 +10,7 @@ import {
   MaxLength,
   ValidateIf,
 } from 'class-validator';
+import { SportType } from '@prisma/client';
 
 export class UpdateTournamentDto {
   @IsOptional()
@@ -46,8 +48,8 @@ export class UpdateTournamentDto {
   randomCourts?: boolean;
 
   @IsOptional()
-  @IsIn(['BADMINTON', 'PICKLEBALL'])
-  sportType?: string;
+  @IsEnum(SportType)
+  sportType?: SportType;
 
   @IsOptional()
   @IsString()

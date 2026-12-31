@@ -8,6 +8,7 @@ import { CourtPassStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { distanceKm } from '../common/utils/geo.utils';
 import { SPORT_SEARCH_TOKENS } from '../common/utils/sport.utils';
+import { SportAvailabilityService } from '../feature-flags/sport-availability.service';
 import { BrowseCourtPassesDto } from './dto/browse-court-passes.dto';
 import { CreateCourtPassDto } from './dto/create-court-pass.dto';
 import { UpdateCourtPassDto } from './dto/update-court-pass.dto';
@@ -38,7 +39,10 @@ interface Viewer {
 
 @Injectable()
 export class CourtPassesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly sportAvailability: SportAvailabilityService
+  ) {}
 
   async browse(query: BrowseCourtPassesDto) {
     const page = query.page ?? 1;
@@ -181,6 +185,7 @@ export class CourtPassesService {
       select: { name: true },
     });
     if (!user) throw new NotFoundException('User not found');
+    await this.sportAvailability.assertAvailable(dto.sportType);
 
     const { startTime, endTime } = this.validateTimes(
       dto.startTime,
@@ -236,6 +241,10 @@ export class CourtPassesService {
       throw new ForbiddenException('Imported posts cannot be edited');
     }
     this.assertCanManage(current, viewer);
+    await this.sportAvailability.assertAvailable(
+      dto.sportType,
+      current.sportType
+    );
 
     const times =
       dto.startTime !== undefined || dto.endTime !== undefined

@@ -43,7 +43,9 @@ export interface Recommendation {
  */
 export interface UserRecommendationContext {
   userId: string;
+  /** General level; read it through `levelForSport` when the sport is known. */
   level: number | null;
+  sportLevels?: { sport: SportType; level: number }[];
   gender: Gender | null;
   lat: number | null;
   lng: number | null;

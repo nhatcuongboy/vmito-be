@@ -11,6 +11,7 @@ import {
   MatchAlreadyDecidedError,
   ScoringSet,
 } from './badminton-scoring';
+import { TOURNAMENT_SPORT_PROFILES } from '../../tournaments/sport-profiles';
 
 const set = (setNumber: number, a: number, b: number): ScoringSet => ({
   setNumber,
@@ -175,6 +176,29 @@ describe('badminton-scoring', () => {
         servingSide: 1,
         serverNumber: 2,
       });
+    });
+  });
+
+  // Tennis reuses this engine with one tap per game won.
+  describe('tennis sets', () => {
+    const rules = TOURNAMENT_SPORT_PROFILES.TENNIS.defaultScoring;
+    it.each([
+      [5, 4, false],
+      [6, 4, true],
+      [6, 5, false],
+      [7, 5, true],
+      [6, 6, false],
+      [7, 6, true],
+    ])('%i-%i complete: %s', (a, b, done) => {
+      expect(isSetComplete(a, b, rules)).toBe(done);
+    });
+
+    it('is won by the first side to two sets', () => {
+      const sets = [set(1, 6, 4), set(2, 6, 7)];
+      expect(matchWinnerSide(sets, rules.matchFormat, rules)).toBeNull();
+      expect(
+        matchWinnerSide([...sets, set(3, 7, 5)], rules.matchFormat, rules)
+      ).toBe(1);
     });
   });
 

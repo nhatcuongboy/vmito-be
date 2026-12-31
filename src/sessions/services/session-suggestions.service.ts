@@ -2,6 +2,10 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
 import { getLevelDistance } from '../../common/constants/level.constants';
+import {
+  SPORT_LEVELS_SELECT,
+  levelForSport,
+} from '../../common/utils/sport-level.utils';
 import { distanceKm } from '../../common/utils/geo.utils';
 import { toVietnamDayHour } from '../../common/utils/vn-time.utils';
 
@@ -35,7 +39,12 @@ export class SessionSuggestionsService {
     // 1. Get user profile
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, level: true, gender: true },
+      select: {
+        id: true,
+        level: true,
+        sportLevels: SPORT_LEVELS_SELECT,
+        gender: true,
+      },
     });
     if (!user) throw new NotFoundException('User not found');
 
@@ -161,17 +170,18 @@ export class SessionSuggestionsService {
       if (availableSlots <= 0) return [];
 
       // Level match (weight: 0.25)
+      const userLevel = levelForSport(user, session.sportType);
       let levelScore = 0.5;
       if (!session.requiredLevels || session.requiredLevels.length === 0) {
         levelScore = 1.0;
         matchReasons.push('level_match');
-      } else if (user.level && session.requiredLevels.includes(user.level)) {
+      } else if (userLevel && session.requiredLevels.includes(userLevel)) {
         levelScore = 1.0;
         matchReasons.push('level_match');
       } else if (
-        user.level &&
+        userLevel &&
         session.requiredLevels.some(
-          (level) => getLevelDistance(level, user.level!) <= 1
+          (level) => getLevelDistance(level, userLevel) <= 1
         )
       ) {
         levelScore = 0.5;

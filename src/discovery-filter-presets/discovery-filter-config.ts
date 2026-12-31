@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { DiscoveryFilterTab, Prisma } from '@prisma/client';
+import { DiscoveryFilterTab, Prisma, SportType } from '@prisma/client';
 
 const common = ['city', 'districts', 'sort'];
 const fields: Record<DiscoveryFilterTab, string[]> = {
@@ -46,8 +46,8 @@ const sorts: Record<DiscoveryFilterTab, string[]> = {
 const choices: Record<string, readonly string[]> = {
   source: ['all', 'regular', 'facebook'],
   timeRanges: ['morning', 'afternoon', 'evening', 'night'],
-  sports: ['BADMINTON', 'PICKLEBALL'],
-  sportTypes: ['BADMINTON', 'PICKLEBALL'],
+  sports: Object.values(SportType),
+  sportTypes: Object.values(SportType),
   activePeriods: ['morning', 'afternoon', 'evening'],
   statuses: ['preparing', 'inProgress', 'finished'],
   period: ['all', 'today', 'next7', 'next30'],

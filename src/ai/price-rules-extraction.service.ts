@@ -99,7 +99,7 @@ export class PriceRulesExtractionService {
   }
 
   private buildPrompt(text: string, language: Language) {
-    return `You convert a badminton/pickleball court rental price list, pasted by a venue manager for Vmito, into structured price rules.
+    return `You convert a badminton/pickleball/tennis court rental price list, pasted by a venue manager for Vmito, into structured price rules.
 
 Today (Vietnam): ${getTodayInVietnam()}. If a date has no year, use the current year.
 Write "warnings" in ${LANGUAGE_NAMES[language]}.

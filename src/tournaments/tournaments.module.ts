@@ -25,6 +25,7 @@ import { TournamentsGatewayModule } from './realtime/tournaments-gateway.module'
 import { FavoritesModule } from '../favorites/favorites.module';
 import { ActivitiesModule } from '../activities/activities.module';
 import { PointsModule } from '../points/points.module';
+import { FeatureFlagsModule } from '../feature-flags/feature-flags.module';
 import { TournamentSchedulerService } from './tournament-scheduler.service';
 
 import { RecommendationsModule } from '../recommendations/recommendations.module';
@@ -43,6 +44,7 @@ import { TournamentCancellationNotifierService } from './services/tournament-can
     PointsModule,
     RecommendationsModule,
     NotificationsModule,
+    FeatureFlagsModule,
   ],
   controllers: [
     TournamentsController,

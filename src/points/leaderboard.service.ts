@@ -2,6 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { PointReason, Prisma, SportType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  SPORT_LEVELS_SELECT,
+  levelForSport,
+} from '../common/utils/sport-level.utils';
+import {
   LeaderboardPeriod,
   nextTierInfo,
   periodStart,
@@ -96,7 +100,13 @@ export class LeaderboardService {
     const [users, states, matchStats] = await Promise.all([
       this.prisma.user.findMany({
         where: { id: { in: userIds } },
-        select: { id: true, name: true, image: true, level: true },
+        select: {
+          id: true,
+          name: true,
+          image: true,
+          level: true,
+          sportLevels: SPORT_LEVELS_SELECT,
+        },
       }),
       this.prisma.userPointsState.findMany({
         where: { sport, userId: { in: userIds } },
@@ -143,7 +153,7 @@ export class LeaderboardService {
               id: row.userId,
               name: user?.name ?? 'Unknown',
               image: user?.image ?? null,
-              level: user?.level ?? null,
+              level: levelForSport(user, sport),
             },
             tier: state?.tier ?? 'BRONZE',
             // All-time total on this board, so the client can explain why the

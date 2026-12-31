@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma, SportType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  SPORT_LEVELS_SELECT,
+  levelForSport,
+} from '../../common/utils/sport-level.utils';
 import { LeaderboardPeriod, resolvePeriodRange } from '../points.constants';
 import { HONOR_PERIODS, RANKED } from './ranked.constants';
 import { PlayerHonorFlagService } from './player-honor-flag.service';
@@ -79,7 +83,13 @@ export class RankedLeaderboardService {
     ]);
     const users = await this.prisma.user.findMany({
       where: { id: { in: rows.map((r) => r.userId) } },
-      select: { id: true, name: true, image: true, level: true },
+      select: {
+        id: true,
+        name: true,
+        image: true,
+        level: true,
+        sportLevels: SPORT_LEVELS_SELECT,
+      },
     });
     const userById = new Map(users.map((u) => [u.id, u]));
 
@@ -96,7 +106,7 @@ export class RankedLeaderboardService {
             id: row.userId,
             name: user?.name ?? 'Unknown',
             image: user?.image ?? null,
-            level: user?.level ?? null,
+            level: levelForSport(user, sport),
           },
           matchesWon: row.wins,
           matchesPlayed: row.matches,

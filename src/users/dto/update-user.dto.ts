@@ -1,12 +1,17 @@
+import { Type } from 'class-transformer';
 import {
+  ArrayUnique,
+  IsArray,
   IsString,
   IsOptional,
   IsEnum,
   IsNumber,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 import { Role, Gender } from '@prisma/client';
+import { SportLevelDto } from './sport-level.dto';
 
 export class UpdateUserDto {
   @IsString()
@@ -25,6 +30,14 @@ export class UpdateUserDto {
   @Min(1)
   @IsOptional()
   level?: number;
+
+  /** Levels per sport; sports left out keep theirs. */
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique((entry: SportLevelDto) => entry?.sport)
+  @ValidateNested({ each: true })
+  @Type(() => SportLevelDto)
+  sportLevels?: SportLevelDto[];
 
   @IsString()
   @IsOptional()

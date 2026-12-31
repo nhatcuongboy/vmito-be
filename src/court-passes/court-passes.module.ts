@@ -1,12 +1,13 @@
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../prisma/prisma.module';
+import { FeatureFlagsModule } from '../feature-flags/feature-flags.module';
 import { CourtPassesController } from './court-passes.controller';
 import { CourtPassesService } from './court-passes.service';
 import { CrawledCourtPassService } from './crawled-court-pass.service';
 import { CourtPassCleanupService } from './court-pass-cleanup.service';
 
 @Module({
-  imports: [PrismaModule],
+  imports: [PrismaModule, FeatureFlagsModule],
   controllers: [CourtPassesController],
   providers: [
     CourtPassesService,

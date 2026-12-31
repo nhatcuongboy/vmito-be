@@ -1,5 +1,6 @@
-import { Gender } from '@prisma/client';
+import { Gender, SportType } from '@prisma/client';
 import { getLevelDistance } from '../common/constants/level.constants';
+import { levelForSport } from '../common/utils/sport-level.utils';
 import { haversineKm } from '../common/utils/geo.utils';
 import { toVietnamDayHour } from '../common/utils/vn-time.utils';
 import {
@@ -47,13 +48,15 @@ export function distanceScore(
  */
 export function levelScore(
   ctx: UserRecommendationContext,
-  requiredLevels: number[] | null | undefined
+  requiredLevels: number[] | null | undefined,
+  sport?: SportType | null
 ): number {
   if (!requiredLevels || requiredLevels.length === 0) return 0.8;
-  if (ctx.level == null) return 0.5;
-  if (requiredLevels.includes(ctx.level)) return 1;
+  const viewerLevel = levelForSport(ctx, sport);
+  if (viewerLevel == null) return 0.5;
+  if (requiredLevels.includes(viewerLevel)) return 1;
   const nearest = Math.min(
-    ...requiredLevels.map((l) => getLevelDistance(l, ctx.level!))
+    ...requiredLevels.map((l) => getLevelDistance(l, viewerLevel))
   );
   return nearest <= 1 ? 0.5 : 0;
 }

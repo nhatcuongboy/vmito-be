@@ -2,10 +2,11 @@ import {
   IsString,
   IsOptional,
   IsDateString,
-  IsIn,
+  IsEnum,
   IsNumber,
   ValidateNested,
 } from 'class-validator';
+import { SportType } from '@prisma/client';
 import { Type } from 'class-transformer';
 
 export class TournamentLocationDto {
@@ -71,6 +72,6 @@ export class CreateTournamentDto {
   location?: TournamentLocationDto;
 
   @IsOptional()
-  @IsIn(['BADMINTON', 'PICKLEBALL'])
-  sportType?: string;
+  @IsEnum(SportType)
+  sportType?: SportType;
 }
