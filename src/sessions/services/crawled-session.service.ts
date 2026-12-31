@@ -18,6 +18,7 @@ import {
   generateSlug,
   removeVietnameseTones,
 } from '../../common/utils/string.utils';
+import { SportAvailabilityService } from '../../feature-flags/sport-availability.service';
 import { ExtractedSessionDto } from '../../ai/dto/extract-session.dto';
 
 /** Creates sessions from crawled Facebook posts (webhooks / AI extraction). */
@@ -25,7 +26,8 @@ import { ExtractedSessionDto } from '../../ai/dto/extract-session.dto';
 export class CrawledSessionService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly configService: ConfigService
+    private readonly configService: ConfigService,
+    private readonly sportAvailability: SportAvailabilityService
   ) {}
 
   /**
@@ -39,7 +41,8 @@ export class CrawledSessionService {
    *
    * Deduplication is enforced by unique permalink and crawl-fingerprint
    * columns: re-ingesting the same post, or the same author's copy of it in
-   * another group, is a no-op that returns null (nothing created).
+   * another group, is a no-op that returns null (nothing created). Posts about
+   * a sport that is still switched off are skipped the same way.
    */
   async createCrawledSession(
     extracted: ExtractedSessionDto,
@@ -117,6 +120,7 @@ export class CrawledSessionService {
     const sportType = extracted.sportType
       ? normalizeSportType(extracted.sportType)
       : (verifiedVenue?.sportType ?? DEFAULT_SPORT_TYPE);
+    if (!(await this.sportAvailability.isAvailable(sportType))) return null;
 
     const resolvedLocation = resolveCrawledSessionLocation(
       extracted,

@@ -37,10 +37,22 @@ export const TOURNAMENT_SPORT_PROFILES: Record<
       matchFormat: 'BEST_OF_1',
     },
   },
+  // Tennis is scored game by game: one "point" here is one game. First to 6
+  // games by 2, with 7 as the cap, gives 6-4, 7-5 and the 7-6 tie-break set.
+  TENNIS: {
+    sportType: 'TENNIS',
+    defaultMatchDuration: 90,
+    defaultScoring: {
+      pointsToWin: 6,
+      winByTwo: true,
+      pointCap: 7,
+      matchFormat: 'BEST_OF_3',
+    },
+  },
 };
 
 export function normalizeSportType(sportType?: SportType | null): SportType {
-  return sportType === 'PICKLEBALL' ? 'PICKLEBALL' : 'BADMINTON';
+  return sportType ?? 'BADMINTON';
 }
 
 export function getTournamentSportProfile(

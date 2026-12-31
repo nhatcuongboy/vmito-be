@@ -10,12 +10,6 @@ export const GEMINI_MAX_RETRIES = 3;
 
 export const GEMINI_INITIAL_DELAY_MS = 1000;
 
-// In the Facebook groups we crawl, "social" is the established shorthand for
-// a pickleball social-play session. Keep this as a deterministic post-process
-// so the crawler does not depend on the model recognizing that local usage.
-export const PICKLEBALL_SOCIAL_PATTERN =
-  /(?:^|[^\p{L}\p{N}_])social(?:$|[^\p{L}\p{N}_])/iu;
-
 /**
  * Maps AI-returned short name strings to stable numeric level IDs.
  */

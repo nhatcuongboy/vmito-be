@@ -1,16 +1,14 @@
 import { SportType } from '@prisma/client';
 import { ExtractedSessionDto } from '../../ai/dto/extract-session.dto';
-import { SPORT_DETECTION_KEYWORDS } from '../../common/utils/sport.utils';
+import {
+  SPORT_DETECTION_KEYWORDS,
+  isPickleballSocialPost,
+} from '../../common/utils/sport.utils';
 import { removeVietnameseTones } from '../../common/utils/string.utils';
 import { VN_TIME_ZONE, VN_UTC_OFFSET } from '../../common/utils/vn-time.utils';
 
 const MAX_DESCRIPTION_LENGTH = 2000;
 const MAX_LOCATION_LENGTH = 80;
-
-// "social" is the established shorthand for a pickleball social-play session in
-// the crawled groups (mirrors the deterministic rule in GeminiService).
-const PICKLEBALL_SOCIAL_PATTERN =
-  /(?:^|[^\p{L}\p{N}_])social(?:$|[^\p{L}\p{N}_])/iu;
 
 // Tone-less recruitment vocabulary. Compared against a punctuation-normalized
 // haystack so accents and sloppy typing do not defeat the match.
@@ -149,7 +147,7 @@ const detectSport = (
   content: string,
   haystack: string
 ): SportType | undefined => {
-  if (PICKLEBALL_SOCIAL_PATTERN.test(content)) return SportType.PICKLEBALL;
+  if (isPickleballSocialPost(content)) return SportType.PICKLEBALL;
   for (const sport of Object.values(SportType)) {
     const keywords = SPORT_DETECTION_KEYWORDS[sport] ?? [];
     if (

@@ -2,6 +2,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { NotFoundException } from '@nestjs/common';
 import { TournamentsService } from './tournaments.service';
+import { SportAvailabilityService } from '../feature-flags/sport-availability.service';
 import { TournamentCommonService } from './services/tournament-common.service';
 import { TournamentDiscoveryService } from './services/tournament-discovery.service';
 import { TournamentQueryService } from './services/tournament-query.service';
@@ -89,6 +90,10 @@ describe('TournamentsService venue sync', () => {
           useValue: { prepareDetails: jest.fn().mockResolvedValue(jest.fn()) },
         },
         { provide: PrismaService, useValue: prisma },
+        {
+          provide: SportAvailabilityService,
+          useValue: { assertAvailable: jest.fn() },
+        },
         {
           provide: TournamentAccessService,
           useValue: { assertHostOrAdmin: jest.fn() },

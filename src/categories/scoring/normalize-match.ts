@@ -1,3 +1,4 @@
+import { SportType } from '@prisma/client';
 import {
   ScoringSet,
   MatchFormatValue,
@@ -77,7 +78,7 @@ export interface NormalizableMatch {
     finalPointsToWin?: number | null;
     finalWinByTwo?: boolean | null;
     finalPointCap?: number | null;
-    tournament?: { sportType?: 'BADMINTON' | 'PICKLEBALL' | null } | null;
+    tournament?: { sportType?: SportType | null } | null;
   } | null;
   referee?: { id: string; name: string } | null;
 }
@@ -93,7 +94,7 @@ export interface ScoreboardMatchPayload {
   tournamentId: string | null;
   categoryId: string;
   categoryName: string | null;
-  sportType: 'BADMINTON' | 'PICKLEBALL' | null;
+  sportType: SportType | null;
   teamSize: number | null;
   isDoubles: boolean;
   round: string;

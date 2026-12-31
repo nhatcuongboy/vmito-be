@@ -1,4 +1,5 @@
 import {
+  ArrayUnique,
   IsString,
   IsOptional,
   MaxLength,
@@ -15,7 +16,11 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { ClubJoinPolicy, ClubOperationalStatus } from '@prisma/client';
+import {
+  ClubJoinPolicy,
+  ClubOperationalStatus,
+  SportType,
+} from '@prisma/client';
 import { SanitizeRichText } from '../../common/utils/rich-text.utils';
 
 export class ClubScheduleDto {
@@ -158,6 +163,12 @@ export class CreateClubDto {
   @IsInt({ each: true })
   @Min(1, { each: true })
   requiredLevels?: number[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsEnum(SportType, { each: true })
+  sportTypes?: SportType[]; // Sports the club plays; empty = not declared
 
   @IsOptional()
   @ValidateNested({ each: true })

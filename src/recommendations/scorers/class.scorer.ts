@@ -1,3 +1,5 @@
+import { SportType } from '@prisma/client';
+import { levelForSport } from '../../common/utils/sport-level.utils';
 import { getLevelRank } from '../../common/constants/level.constants';
 import {
   Recommendation,
@@ -15,6 +17,7 @@ import {
 const RADIUS_KM = 10;
 
 export interface ScorableClass {
+  sportType: SportType;
   requiredLevels: number[];
   tuitionAmount: number | null;
   tuitionPeriod: string;
@@ -47,7 +50,10 @@ export function scoreClass(
 ): Recommendation {
   const builder = new ScoreBuilder();
 
-  const level = classLevelFit(ctx.level, item.requiredLevels);
+  const level = classLevelFit(
+    levelForSport(ctx, item.sportType),
+    item.requiredLevels
+  );
   builder.add(0.3, level.score, level.reason);
 
   builder.add(0.25, weeklySlotsScore(ctx, item.schedules), {

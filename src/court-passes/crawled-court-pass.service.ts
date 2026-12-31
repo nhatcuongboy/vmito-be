@@ -7,6 +7,7 @@ import {
   normalizeSportType,
   resolveVenueSportTypes,
 } from '../common/utils/sport.utils';
+import { SportAvailabilityService } from '../feature-flags/sport-availability.service';
 import {
   COURT_PASS_INCLUDE,
   buildCourtPassSearchTerms,
@@ -33,7 +34,10 @@ const DEFAULT_DURATION_MS = 2 * 60 * 60 * 1000;
  */
 @Injectable()
 export class CrawledCourtPassService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly sportAvailability: SportAvailabilityService
+  ) {}
 
   async createCrawledCourtPass(
     extracted: ExtractedCourtPassDto,
@@ -68,6 +72,7 @@ export class CrawledCourtPassService {
     const sportType: SportType = extracted.sportType
       ? normalizeSportType(extracted.sportType)
       : (venue?.sportType ?? DEFAULT_SPORT_TYPE);
+    if (!(await this.sportAvailability.isAvailable(sportType))) return null;
     const placeName = venue?.name || extracted.venue?.name?.trim() || null;
 
     try {

@@ -90,7 +90,7 @@ export class TasksService {
       .join('\\n');
 
     return `
-      You are a smart badminton session manager.
+      You are a smart racket-sport session manager.
       Analyze the current session state and suggest 3 actionable tasks to help the host manage the session efficiently.
       Focus on fairness (wait times) and optimizing court usage.
 

@@ -78,6 +78,7 @@ export class VenueCourtScheduleService {
         id: court.id,
         name: court.name,
         code: court.code,
+        sportType: court.sportType,
         slots: court.slots.map((slot) => ({
           startMinute: slot.startMinute,
           endMinute: slot.endMinute,
@@ -218,6 +219,7 @@ export class VenueCourtScheduleService {
       name: court.name,
       code: court.code,
       displayOrder: court.displayOrder,
+      sportType: court.sportType,
       slots: slots.map((slot) => {
         const slotStart = this.calendar.toUtc(
           date,

@@ -45,6 +45,7 @@ const LANGUAGE_NAMES: Record<Language, string> = {
 const SPORT_NAMES: Record<SportType, string> = {
   [SportType.BADMINTON]: 'badminton',
   [SportType.PICKLEBALL]: 'pickleball',
+  [SportType.TENNIS]: 'tennis',
 };
 
 type RawLevelSuggestion = {

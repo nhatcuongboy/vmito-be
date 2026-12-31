@@ -195,6 +195,7 @@ export class ClubReadService {
       socialLinks: club.socialLinks,
       location: club.location,
       requiredLevels: club.requiredLevels,
+      sportTypes: club.sportTypes,
       isPublic: club.isPublic,
       joinPolicy: club.joinPolicy,
       maxMembers: club.maxMembers,

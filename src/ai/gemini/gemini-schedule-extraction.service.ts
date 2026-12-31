@@ -78,7 +78,7 @@ export class GeminiScheduleExtractionService {
       return Number.isFinite(year) ? year : new Date().getUTCFullYear();
     })();
 
-    const prompt = `You extract a badminton tournament schedule from a free-form text/spreadsheet pasted by a tournament host for Vmito.
+    const prompt = `You extract a racket-sport tournament schedule from a free-form text/spreadsheet pasted by a tournament host for Vmito.
 
 ${languageInstruction}
 

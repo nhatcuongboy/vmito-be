@@ -1,3 +1,4 @@
+import { SportType } from '@prisma/client';
 import {
   Recommendation,
   UserRecommendationContext,
@@ -18,6 +19,7 @@ const HOUR_MS = 60 * 60 * 1000;
 
 export interface ScorableSession {
   hostId: string;
+  sportType: SportType;
   venueId: string | null;
   requiredLevels: number[];
   startTime: Date | null;
@@ -58,9 +60,13 @@ export function scoreSession(
 ): Recommendation {
   const builder = new ScoreBuilder();
 
-  builder.add(0.25, levelScore(ctx, session.requiredLevels), {
-    code: 'LEVEL_MATCH',
-  });
+  builder.add(
+    0.25,
+    levelScore(ctx, session.requiredLevels, session.sportType),
+    {
+      code: 'LEVEL_MATCH',
+    }
+  );
 
   const distance = distanceScore(
     ctx,

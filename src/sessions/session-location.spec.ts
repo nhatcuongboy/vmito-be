@@ -32,9 +32,11 @@ type LocationResolver = (
   customLocationCity: string | null;
 }>;
 
+const sportAvailability = { assertAvailable: jest.fn() } as never;
+
 const createService = (venue: { findUnique: jest.Mock; create: jest.Mock }) => {
   const prisma = { venue };
-  return new SessionInputService(prisma as never);
+  return new SessionInputService(prisma as never, sportAvailability);
 };
 
 const getResolver = (service: SessionInputService): LocationResolver => {
@@ -193,7 +195,7 @@ describe('SessionsService location updates', () => {
       gateway as never,
       undefined as never,
       { assertAccess: jest.fn().mockResolvedValue(undefined) } as never,
-      new SessionInputService(prisma),
+      new SessionInputService(prisma, sportAvailability),
       undefined as never,
       undefined as never,
       undefined as never,

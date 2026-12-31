@@ -15,6 +15,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import {
+  SportType,
   VenueCourtBlockType,
   VenueCourtStatus,
   VenueCustomerType,
@@ -32,6 +33,11 @@ export class CreateVenueCourtDto {
   @IsEnum(VenueCourtStatus)
   @IsOptional()
   status?: VenueCourtStatus;
+
+  /** Sport played on this court; null = any sport the venue offers. */
+  @IsEnum(SportType)
+  @IsOptional()
+  sportType?: SportType | null;
 
   @IsInt()
   @Min(0)
@@ -58,6 +64,11 @@ export class UpdateVenueCourtDto {
   @IsEnum(VenueCourtStatus)
   @IsOptional()
   status?: VenueCourtStatus;
+
+  /** Sport played on this court; null = any sport the venue offers. */
+  @IsEnum(SportType)
+  @IsOptional()
+  sportType?: SportType | null;
 
   @IsInt()
   @Min(0)

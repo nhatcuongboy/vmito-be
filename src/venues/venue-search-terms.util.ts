@@ -18,6 +18,7 @@ export const SPORT_PREFIX: Record<
     label: 'Sân pickleball',
     search: 'san pickleball',
   },
+  [SportType.TENNIS]: { label: 'Sân tennis', search: 'san tennis quan vot' },
 };
 
 export interface VenueSearchTermsInput {

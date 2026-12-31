@@ -32,7 +32,8 @@ describe('ClassesService location persistence', () => {
       prisma,
       {} as FavoritesService,
       {} as UserRecommendationContextService,
-      {} as ActivityFeedService
+      {} as ActivityFeedService,
+      { assertAvailable: jest.fn() } as never
     );
 
     await service.create(
@@ -82,7 +83,8 @@ describe('ClassesService location persistence', () => {
       prisma,
       {} as FavoritesService,
       {} as UserRecommendationContextService,
-      {} as ActivityFeedService
+      {} as ActivityFeedService,
+      { assertAvailable: jest.fn() } as never
     );
 
     await service.create(

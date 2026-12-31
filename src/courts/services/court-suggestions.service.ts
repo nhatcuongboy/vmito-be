@@ -183,7 +183,7 @@ export class CourtSuggestionsService {
       .join('\n');
 
     const prompt = `
-You are a smart badminton match coordinator. Analyze the following waiting players and suggest the BEST 4 players to create a fair and enjoyable doubles match.
+You are a smart racket-sport match coordinator. Analyze the following waiting players and suggest the BEST 4 players to create a fair and enjoyable doubles match.
 
 Waiting Players:
 ${playersList}

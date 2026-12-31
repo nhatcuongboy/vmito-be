@@ -16,6 +16,7 @@ import {
 } from './realtime/tournaments.gateway';
 import { ActivityFeedService } from '../activities/activity-feed.service';
 import { PointsService } from '../points/points.service';
+import { SportAvailabilityService } from '../feature-flags/sport-availability.service';
 import {
   isTournamentDateExpired,
   isTournamentStartDateInPast,
@@ -49,7 +50,8 @@ export class TournamentsService {
     private readonly venues: TournamentVenuesService,
     private readonly participants: TournamentParticipantsService,
     private readonly cancellationNotifier: TournamentCancellationNotifierService,
-    private readonly changeNotifier: TournamentChangeNotifierService
+    private readonly changeNotifier: TournamentChangeNotifierService,
+    private readonly sportAvailability: SportAvailabilityService
   ) {}
 
   async create(dto: CreateTournamentDto, hostId: string) {
@@ -68,6 +70,7 @@ export class TournamentsService {
     if (isTournamentStartDateInPast(start)) {
       throw new BadRequestException('Start date cannot be in the past');
     }
+    await this.sportAvailability.assertAvailable(dto.sportType);
 
     // Resolve the primary venue. Never create a Venue record here — either
     // link an existing one (by id or placeId) or fall back to an inline
@@ -98,7 +101,7 @@ export class TournamentsService {
           endDate: end,
           hostId,
           venueId: resolvedVenueId ?? undefined,
-          sportType: (dto.sportType ?? 'BADMINTON') as SportType,
+          sportType: dto.sportType ?? SportType.BADMINTON,
           status: 'PREPARING',
         },
       });
@@ -242,7 +245,11 @@ export class TournamentsService {
     }
 
     if (dto.sportType !== undefined) {
-      updateData.sportType = dto.sportType as SportType;
+      await this.sportAvailability.assertAvailable(
+        dto.sportType,
+        existingTournament.sportType
+      );
+      updateData.sportType = dto.sportType;
     }
 
     if (dto.isPublished !== undefined) {

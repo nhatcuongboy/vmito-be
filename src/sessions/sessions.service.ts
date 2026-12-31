@@ -684,7 +684,9 @@ export class SessionsService {
       : existingSession.venueId;
     await this.sessionInput.resolveSessionSportType(
       targetVenueId,
-      updatedSportType
+      updatedSportType,
+      undefined,
+      existingSession.sportType
     );
 
     // Recompute searchTerms if any searchable field is being updated

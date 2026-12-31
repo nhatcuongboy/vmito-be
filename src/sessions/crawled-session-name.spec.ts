@@ -2,7 +2,7 @@ import { CrawledSessionService } from './services/crawled-session.service';
 import { ExtractedSessionDto } from '../ai/dto/extract-session.dto';
 
 describe('SessionsService crawled session names', () => {
-  it('prefixes a resolved venue with "Kèo sân"', async () => {
+  const setup = (isAvailable = true) => {
     const session = {
       findFirst: jest.fn().mockResolvedValue(null),
       create: jest.fn().mockResolvedValue({ id: 'session-1' }),
@@ -13,8 +13,25 @@ describe('SessionsService crawled session names', () => {
         user: { findUnique: jest.fn().mockResolvedValue({ id: 'crawler' }) },
         venue: { findUnique: jest.fn() },
       } as never,
-      { get: jest.fn().mockReturnValue('crawler') } as never
+      { get: jest.fn().mockReturnValue('crawler') } as never,
+      { isAvailable: jest.fn().mockResolvedValue(isAvailable) } as never
     );
+    return { service, session };
+  };
+
+  it('skips posts about a sport that is switched off', async () => {
+    const { service, session } = setup(false);
+    await expect(
+      service.createCrawledSession(
+        { isRecruitmentPost: true, sportType: 'TENNIS' },
+        'https://www.facebook.com/groups/example/posts/2'
+      )
+    ).resolves.toBeNull();
+    expect(session.create).not.toHaveBeenCalled();
+  });
+
+  it('prefixes a resolved venue with "Kèo sân"', async () => {
+    const { service, session } = setup();
     const extracted: ExtractedSessionDto = {
       isRecruitmentPost: true,
       venue: { name: 'Sân ABC' },

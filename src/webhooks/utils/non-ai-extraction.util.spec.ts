@@ -63,4 +63,15 @@ describe('buildNonAiExtraction (CRAWLER_USE_AI=false path)', () => {
     expect(result.location).toBeUndefined();
     expect(result.sportType).toBeUndefined();
   });
+
+  it.each([
+    ['Tuyển vãng lai tennis tối nay 19h-21h sân ABC', SportType.TENNIS],
+    ['Giao lưu quần vợt 17h30 chiều mai, thiếu 1 nam', SportType.TENNIS],
+    ['Social tennis tối nay 19h, tuyển 4 bạn', SportType.TENNIS],
+    ['Social tối nay 19h, tuyển 4 bạn', SportType.PICKLEBALL],
+    ['Social pickleball tại sân tennis ABC 19h', SportType.PICKLEBALL],
+    ['Tuyển vãng lai cầu lông 19h ở sân tennis ABC', SportType.BADMINTON],
+  ])('detects the sport of "%s"', (content, sport) => {
+    expect(buildNonAiExtraction(content).sportType).toBe(sport);
+  });
 });
