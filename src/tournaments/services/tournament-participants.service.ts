@@ -11,6 +11,12 @@ import {
 } from '../dto/create-tournament-player.dto';
 import { SaveTournamentPairDto } from '../dto/tournament-pair.dto';
 import { TournamentAccessService } from '../../common/tournament-access/tournament-access.service';
+import { PARTICIPANTS_WITH_ROSTER } from '../../categories/category-includes';
+import {
+  ITournamentViewer,
+  PLAYER_PUBLIC_OMIT,
+  withVisibleContacts,
+} from '../public-contacts';
 import { TournamentPeopleNotifierService } from './tournament-people-notifier.service';
 import { TournamentCommonService } from './tournament-common.service';
 import { validateBulkTournamentPlayerRows } from '../utils/tournament-player-import.util';
@@ -26,14 +32,40 @@ export class TournamentParticipantsService {
     private readonly peopleNotifier: TournamentPeopleNotifierService
   ) {}
 
-  async getPlayers(tournamentId: string) {
-    return this.prisma.tournamentPlayer.findMany({
-      where: { tournamentId },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        user: { select: { id: true, name: true, image: true } },
-        _count: { select: { registrations: true, pairMembers: true } },
-      },
+  async getPlayers(tournamentId: string, viewer?: ITournamentViewer) {
+    const [players, canManage] = await Promise.all([
+      this.prisma.tournamentPlayer.findMany({
+        where: { tournamentId },
+        orderBy: { createdAt: 'desc' },
+        include: {
+          user: { select: { id: true, name: true, image: true } },
+          _count: { select: { registrations: true, pairMembers: true } },
+        },
+      }),
+      this.canManageParticipants(tournamentId, viewer),
+    ]);
+    return players.map((player) =>
+      withVisibleContacts(player, viewer, canManage)
+    );
+  }
+
+  /** Whether the viewer may edit the players, and so needs their contacts. */
+  private async canManageParticipants(
+    tournamentId: string,
+    viewer?: ITournamentViewer
+  ): Promise<boolean> {
+    if (!viewer) return false;
+    const tournament = await this.prisma.tournament.findUnique({
+      where: { id: tournamentId },
+      select: { hostId: true },
+    });
+    if (!tournament) return false;
+    return this.access.hasManageAccess({
+      tournamentId,
+      hostId: tournament.hostId,
+      userId: viewer.userId,
+      role: viewer.role,
+      scope: 'PARTICIPANTS',
     });
   }
 
@@ -146,7 +178,16 @@ export class TournamentParticipantsService {
     };
   }
 
-  async getPlayer(id: string) {
+  async getPlayer(id: string, viewer?: ITournamentViewer) {
+    const player = await this.findPlayer(id);
+    const canManage = await this.canManageParticipants(
+      player.tournamentId,
+      viewer
+    );
+    return withVisibleContacts(player, viewer, canManage);
+  }
+
+  private async findPlayer(id: string) {
     const player = await this.prisma.tournamentPlayer.findUnique({
       where: { id },
     });
@@ -171,23 +212,7 @@ export class TournamentParticipantsService {
       include: {
         category: true,
         court: true,
-        participants: {
-          include: {
-            categoryRegistration: {
-              include: {
-                player: true,
-                pair: {
-                  include: {
-                    members: {
-                      include: { player: true },
-                      orderBy: { position: 'asc' },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
+        participants: PARTICIPANTS_WITH_ROSTER,
       },
     });
   }
@@ -198,7 +223,7 @@ export class TournamentParticipantsService {
     userId: string,
     role?: string
   ) {
-    const player = await this.getPlayer(id);
+    const player = await this.findPlayer(id);
     const tournament = await this.prisma.tournament.findUnique({
       where: { id: player.tournamentId },
     });
@@ -227,7 +252,7 @@ export class TournamentParticipantsService {
   }
 
   async deletePlayer(id: string, userId: string, role?: string) {
-    const player = await this.getPlayer(id);
+    const player = await this.findPlayer(id);
     const tournament = await this.prisma.tournament.findUnique({
       where: { id: player.tournamentId },
     });
@@ -260,7 +285,7 @@ export class TournamentParticipantsService {
       where: { tournamentId },
       include: {
         members: {
-          include: { player: true },
+          include: { player: { omit: PLAYER_PUBLIC_OMIT } },
           orderBy: { position: 'asc' },
         },
       },
@@ -296,7 +321,7 @@ export class TournamentParticipantsService {
       },
       include: {
         members: {
-          include: { player: true },
+          include: { player: { omit: PLAYER_PUBLIC_OMIT } },
           orderBy: { position: 'asc' },
         },
       },
@@ -308,7 +333,7 @@ export class TournamentParticipantsService {
       where: { id },
       include: {
         members: {
-          include: { player: true },
+          include: { player: { omit: PLAYER_PUBLIC_OMIT } },
           orderBy: { position: 'asc' },
         },
       },
@@ -348,7 +373,7 @@ export class TournamentParticipantsService {
         },
         include: {
           members: {
-            include: { player: true },
+            include: { player: { omit: PLAYER_PUBLIC_OMIT } },
             orderBy: { position: 'asc' },
           },
         },
@@ -379,23 +404,7 @@ export class TournamentParticipantsService {
       include: {
         category: true,
         court: true,
-        participants: {
-          include: {
-            categoryRegistration: {
-              include: {
-                player: true,
-                pair: {
-                  include: {
-                    members: {
-                      include: { player: true },
-                      orderBy: { position: 'asc' },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
+        participants: PARTICIPANTS_WITH_ROSTER,
       },
     });
   }

@@ -21,6 +21,7 @@ import { TournamentChangeNotifierService } from '../tournaments/services/tournam
 import {
   PARTICIPANTS_WITH_ROSTER,
   REGISTRATION_ROSTER_INCLUDE,
+  rosterIncludeWithout,
 } from './category-includes';
 import {
   buildCategoryUpdateData,
@@ -28,6 +29,7 @@ import {
   registrationConfigForType,
 } from './category-update.helper';
 import { buildFormatForRound } from './services/bracket-layout';
+import type { ITournamentViewer } from '../tournaments/public-contacts';
 import { CategoryAccessService } from './services/category-access.service';
 import { CategoryLiveScoringService } from './services/category-live-scoring.service';
 import { CategoryMatchLifecycleService } from './services/category-match-lifecycle.service';
@@ -378,11 +380,25 @@ export class CategoriesService {
     });
   }
 
-  async getMatchById(id: string) {
+  /** Players' contact details are only loaded for whoever may score the match. */
+  async getMatchById(id: string, viewer?: ITournamentViewer) {
+    const hideContacts = !(
+      viewer &&
+      (await this.categoryAccess.canScoreMatch(id, viewer.userId, viewer.role))
+    );
     const match = await this.prisma.categoryMatch.findUnique({
       where: { id },
       include: {
-        participants: PARTICIPANTS_WITH_ROSTER,
+        participants: {
+          include: {
+            categoryRegistration: {
+              include: rosterIncludeWithout({
+                email: hideContacts,
+                phone: hideContacts,
+              }),
+            },
+          },
+        },
         court: true,
         group: true,
         category: true,
