@@ -8,6 +8,7 @@ describe('PostsService engagement boost integration', () => {
     post: {
       findUnique: jest.fn(),
     },
+    userBlock: { findUnique: jest.fn().mockResolvedValue(null) },
     postLike: {
       findUnique: jest.fn(),
       delete: jest.fn(),

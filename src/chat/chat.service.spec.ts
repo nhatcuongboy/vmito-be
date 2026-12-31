@@ -27,7 +27,7 @@ const chatUser = (id: string, consented: boolean) => ({
 });
 
 const conversation = (
-  status = ChatConversationStatus.PENDING
+  status: ChatConversationStatus = ChatConversationStatus.PENDING
 ): ChatConversation => ({
   id: 'conversation-1',
   participantAId: 'recipient',
@@ -100,7 +100,8 @@ describe('ChatService', () => {
     config as never,
     featureFlags as never,
     notifications as never,
-    stream as never
+    stream as never,
+    {} as never
   );
 
   beforeEach(() => {
@@ -193,20 +194,17 @@ describe('ChatService', () => {
     expect(pushData).not.toHaveProperty('cid');
   });
 
-  it('activates each pending request once when terms are accepted', async () => {
-    const pending = conversation();
-    prisma.chatConversation.findMany
-      .mockResolvedValueOnce([pending])
-      .mockResolvedValueOnce([]);
-    prisma.chatConversation.update.mockResolvedValue(
-      conversation(ChatConversationStatus.ACTIVE)
-    );
+  it('leaves pending requests unanswered when terms are accepted', async () => {
+    prisma.chatConversation.findMany.mockResolvedValue([conversation()]);
+    prisma.chatConversation.count.mockResolvedValue(1);
     prisma.user.findUnique.mockResolvedValue(chatUser('recipient', true));
 
     const result = await service.acceptTerms('recipient', termsVersion);
 
-    expect(result.activatedCount).toBe(1);
-    expect(stream.activateChannel).toHaveBeenCalledTimes(1);
+    expect(result.activatedCount).toBe(0);
+    expect(result.pendingRequestCount).toBe(1);
+    expect(stream.activateChannel).not.toHaveBeenCalled();
+    expect(prisma.chatConversation.update).not.toHaveBeenCalled();
     expect(stream.createToken).toHaveBeenCalledTimes(1);
   });
 
@@ -313,15 +311,11 @@ describe('ChatService', () => {
   });
 
   it('keeps pending roles read-only and disables unsupported V1 features', () => {
-    expect(VMITO_PENDING_PERMISSIONS).toEqual([
-      STREAM_PERMISSION.readChannel,
-    ]);
+    expect(VMITO_PENDING_PERMISSIONS).toEqual([STREAM_PERMISSION.readChannel]);
     expect(VMITO_PENDING_PERMISSIONS).not.toContain(
       STREAM_PERMISSION.createMessage
     );
-    expect(VMITO_ACTIVE_PERMISSIONS).toContain(
-      STREAM_PERMISSION.createMessage
-    );
+    expect(VMITO_ACTIVE_PERMISSIONS).toContain(STREAM_PERMISSION.createMessage);
     expect(VMITO_ACTIVE_PERMISSIONS).not.toContain(
       STREAM_PERMISSION.uploadAttachment
     );

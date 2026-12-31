@@ -54,7 +54,10 @@ describe('NotificationDispatchService', () => {
     });
     expect(prisma.notificationDevice.findMany).toHaveBeenCalledWith({
       where: {
-        user: { is: { createdAt: { lte: cutoff } } },
+        OR: [
+          { user: { is: { createdAt: { lte: cutoff } } } },
+          { userId: null, createdAt: { lte: cutoff } },
+        ],
       },
       select: { id: true, token: true },
       orderBy: { id: 'asc' },

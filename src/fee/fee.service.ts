@@ -10,10 +10,39 @@ import {
   FeeType,
   Gender,
   PaymentStatus,
+  Prisma,
   RegistrationStatus,
 } from '@prisma/client';
 import { ClubsService } from '../clubs/clubs.service';
 import { SessionAccessService } from '../common/session-access/session-access.service';
+
+type FeeAmounts = {
+  feeType: FeeType;
+  maleFee?: number | null;
+  femaleFee?: number | null;
+  splitPerPlayer?: number | null;
+  splitMaleAmount?: number | null;
+  splitFemaleAmount?: number | null;
+};
+
+const BILLED_PLAYER_SELECT = {
+  id: true,
+  gender: true,
+  isClubMember: true,
+  clubId: true,
+  createdByUserId: true,
+} satisfies Prisma.PlayerSelect;
+
+type BilledPlayer = Prisma.PlayerGetPayload<{
+  select: typeof BILLED_PLAYER_SELECT;
+}>;
+
+/** Players who owe the same amount for the same reason. */
+interface FeeGroup {
+  amount: number;
+  clubFeeApplied: boolean;
+  players: BilledPlayer[];
+}
 
 @Injectable()
 export class FeeService {
@@ -54,7 +83,7 @@ export class FeeService {
     // Verify session exists and user is the host
     const session = await this.prisma.session.findUnique({
       where: { id: sessionId },
-      select: { id: true, hostId: true, status: true },
+      select: { id: true, hostId: true, status: true, startTime: true },
     });
 
     if (!session) {
@@ -87,24 +116,25 @@ export class FeeService {
       }
     }
 
-    // Create fee config
-    const feeConfig = await this.prisma.sessionFeeConfig.create({
-      data: {
-        sessionId,
-        feeType: dto.feeType,
-        maleFee: dto.maleFee,
-        femaleFee: dto.femaleFee,
-        notes: dto.notes,
-      },
-      select: this.feeConfigSelect,
+    return this.prisma.$transaction(async (tx) => {
+      const feeConfig = await tx.sessionFeeConfig.create({
+        data: {
+          sessionId,
+          feeType: dto.feeType,
+          maleFee: dto.maleFee,
+          femaleFee: dto.femaleFee,
+          notes: dto.notes,
+        },
+        select: this.feeConfigSelect,
+      });
+
+      // Create payment records for existing players if FIXED fee type
+      if (dto.feeType === FeeType.FIXED) {
+        await this.createPaymentRecordsForSession(tx, feeConfig, session);
+      }
+
+      return feeConfig;
     });
-
-    // Create payment records for existing players if FIXED fee type
-    if (dto.feeType === FeeType.FIXED) {
-      await this.createPaymentRecordsForSession(sessionId, session.hostId);
-    }
-
-    return feeConfig;
   }
 
   async update(
@@ -116,7 +146,7 @@ export class FeeService {
     // Verify session exists and user is the host
     const session = await this.prisma.session.findUnique({
       where: { id: sessionId },
-      select: { id: true, hostId: true, status: true },
+      select: { id: true, hostId: true, status: true, startTime: true },
     });
 
     if (!session) {
@@ -142,41 +172,46 @@ export class FeeService {
 
     const newFeeType = dto.feeType || existing.feeType;
 
-    // Update fee config
-    const feeConfig = await this.prisma.sessionFeeConfig.update({
-      where: { sessionId },
-      data: {
-        feeType: dto.feeType,
-        maleFee: dto.maleFee,
-        femaleFee: dto.femaleFee,
-        splitTotal: dto.splitTotal,
-        notes: dto.notes,
-        // Calculate split per player if setting split total
-        splitPerPlayer: dto.splitTotal
-          ? await this.calculateSplitPerPlayer(sessionId, dto.splitTotal)
-          : undefined,
-        // These only describe the calculator's result; a new total or a
-        // switch to FIXED makes them stale.
-        ...((dto.splitTotal || newFeeType === FeeType.FIXED) && {
-          splitMaleAmount: null,
-          splitFemaleAmount: null,
-        }),
-      },
-      select: this.feeConfigSelect,
-    });
-
-    // Update payment records if fee amounts changed
-    if (newFeeType === FeeType.FIXED) {
-      await this.prisma.paymentRecord.updateMany({
-        where: { sessionId, splitLocked: true },
-        data: { splitLocked: false },
+    return this.prisma.$transaction(async (tx) => {
+      const feeConfig = await tx.sessionFeeConfig.update({
+        where: { sessionId },
+        data: {
+          feeType: dto.feeType,
+          maleFee: dto.maleFee,
+          femaleFee: dto.femaleFee,
+          splitTotal: dto.splitTotal,
+          notes: dto.notes,
+          // Calculate split per player if setting split total
+          splitPerPlayer: dto.splitTotal
+            ? await this.calculateSplitPerPlayer(tx, sessionId, dto.splitTotal)
+            : undefined,
+          // These only describe the calculator's result; a new total or a
+          // switch to FIXED makes them stale.
+          ...((dto.splitTotal || newFeeType === FeeType.FIXED) && {
+            splitMaleAmount: null,
+            splitFemaleAmount: null,
+          }),
+        },
+        select: this.feeConfigSelect,
       });
-      await this.updatePaymentAmounts(sessionId, feeConfig);
-    } else if (dto.splitTotal && feeConfig.splitPerPlayer) {
-      await this.updateSplitPaymentAmounts(sessionId, feeConfig.splitPerPlayer);
-    }
 
-    return feeConfig;
+      // Update payment records if fee amounts changed
+      if (newFeeType === FeeType.FIXED) {
+        await tx.paymentRecord.updateMany({
+          where: { sessionId, splitLocked: true },
+          data: { splitLocked: false },
+        });
+        await this.syncPaymentAmounts(tx, feeConfig, session);
+      } else if (dto.splitTotal && feeConfig.splitPerPlayer) {
+        await this.updateSplitPaymentAmounts(
+          tx,
+          sessionId,
+          feeConfig.splitPerPlayer
+        );
+      }
+
+      return feeConfig;
+    });
   }
 
   async delete(sessionId: string, userId: string, role?: string) {
@@ -207,15 +242,10 @@ export class FeeService {
       throw new NotFoundException('Fee config not found');
     }
 
-    // Delete fee config (cascades to payment records)
-    await this.prisma.sessionFeeConfig.delete({
-      where: { sessionId },
-    });
-
-    // Also delete payment records
-    await this.prisma.paymentRecord.deleteMany({
-      where: { sessionId },
-    });
+    await this.prisma.$transaction([
+      this.prisma.sessionFeeConfig.delete({ where: { sessionId } }),
+      this.prisma.paymentRecord.deleteMany({ where: { sessionId } }),
+    ]);
 
     return { message: 'Fee config deleted successfully' };
   }
@@ -419,58 +449,9 @@ export class FeeService {
       throw new NotFoundException('Fee config not found for this session');
     }
 
-    // Get all payment records with player info
-    const payments = await this.prisma.paymentRecord.findMany({
-      where: { sessionId },
-      include: {
-        player: {
-          select: {
-            id: true,
-            gender: true,
-            userId: true,
-            isClubMember: true,
-            clubId: true,
-          },
-        },
-      },
-    });
-
-    let updatedCount = 0;
-
-    // Recalculate each payment
-    for (const payment of payments) {
-      const { amount: newAmount, clubFeeApplied } =
-        await this.calculatePaymentAmountForPlayer(
-          feeConfig,
-          payment.player,
-          session
-        );
-      await this.syncPlayerClubFeeApplied(payment.player.id, clubFeeApplied);
-
-      if (
-        payment.amount !== newAmount &&
-        !this.isFrozenBySplit(feeConfig, payment)
-      ) {
-        const shouldResetStatus =
-          payment.status === PaymentStatus.APPROVED ||
-          payment.status === PaymentStatus.SUBMITTED;
-
-        await this.prisma.paymentRecord.update({
-          where: { id: payment.id },
-          data: {
-            amount: newAmount,
-            ...(shouldResetStatus && {
-              status: PaymentStatus.PENDING,
-              submittedAt: null,
-              approvedAt: null,
-              rejectedAt: null,
-            }),
-          },
-        });
-
-        updatedCount++;
-      }
-    }
+    const updatedCount = await this.prisma.$transaction((tx) =>
+      this.syncPaymentAmounts(tx, feeConfig, session)
+    );
 
     return {
       updated: updatedCount,
@@ -479,17 +460,7 @@ export class FeeService {
   }
 
   // Helper: Calculate fee for a player based on gender
-  calculatePlayerFee(
-    feeConfig: {
-      feeType: FeeType;
-      maleFee?: number | null;
-      femaleFee?: number | null;
-      splitPerPlayer?: number | null;
-      splitMaleAmount?: number | null;
-      splitFemaleAmount?: number | null;
-    },
-    gender: Gender
-  ): number {
+  calculatePlayerFee(feeConfig: FeeAmounts, gender: Gender): number {
     if (feeConfig.feeType === FeeType.SPLIT_EVENLY) {
       const splitAmount =
         gender === Gender.FEMALE
@@ -520,21 +491,15 @@ export class FeeService {
   }
 
   private async calculatePaymentAmountForPlayer(
-    feeConfig: {
-      feeType: FeeType;
-      maleFee?: number | null;
-      femaleFee?: number | null;
-      splitPerPlayer?: number | null;
-      splitMaleAmount?: number | null;
-      splitFemaleAmount?: number | null;
-    },
+    feeConfig: FeeAmounts,
     player: {
       id: string;
       gender?: Gender | null;
       isClubMember?: boolean;
       clubId?: string | null;
     },
-    session: { startTime?: Date | null }
+    session: { startTime?: Date | null },
+    tx?: Prisma.TransactionClient
   ): Promise<{ amount: number; clubFeeApplied: boolean }> {
     const gender = player.gender || Gender.MALE;
     const fallbackAmount = this.calculatePlayerFee(feeConfig, gender);
@@ -545,7 +510,8 @@ export class FeeService {
       const fixedMemberFee = await this.clubsService.getPerSessionFee(
         player.clubId,
         gender,
-        session.startTime
+        session.startTime,
+        tx
       );
 
       if (fixedMemberFee !== null) {
@@ -570,130 +536,163 @@ export class FeeService {
     });
   }
 
+  /**
+   * Amounts for a whole roster. An amount depends only on gender and club, so
+   * the club fee is looked up once per group instead of once per player.
+   *
+   * Everything here and in the callers runs on `tx`: a query on the shared
+   * client inside a transaction needs a second connection and can starve the
+   * pool.
+   */
+  private async groupPlayersByFee(
+    tx: Prisma.TransactionClient,
+    feeConfig: FeeAmounts,
+    players: BilledPlayer[],
+    session: { startTime: Date | null }
+  ): Promise<FeeGroup[]> {
+    const rosters = new Map<string, BilledPlayer[]>();
+    for (const player of players) {
+      const key = `${player.gender}:${player.isClubMember ? player.clubId : ''}`;
+      rosters.set(key, [...(rosters.get(key) ?? []), player]);
+    }
+
+    const groups: FeeGroup[] = [];
+    for (const roster of rosters.values()) {
+      const fee = await this.calculatePaymentAmountForPlayer(
+        feeConfig,
+        roster[0],
+        session,
+        tx
+      );
+      groups.push({ ...fee, players: roster });
+    }
+    return groups;
+  }
+
+  private async syncClubFeeApplied(
+    tx: Prisma.TransactionClient,
+    { players, clubFeeApplied }: FeeGroup
+  ) {
+    await tx.player.updateMany({
+      where: {
+        id: { in: players.map((player) => player.id) },
+        clubFeeApplied: !clubFeeApplied,
+      },
+      data: { clubFeeApplied },
+    });
+  }
+
   // Helper: Create payment records for all players in session
   private async createPaymentRecordsForSession(
-    sessionId: string,
-    hostId: string
+    tx: Prisma.TransactionClient,
+    feeConfig: FeeAmounts,
+    session: { id: string; hostId: string; startTime: Date | null }
   ) {
-    const feeConfig = await this.prisma.sessionFeeConfig.findUnique({
-      where: { sessionId },
-    });
-
-    if (!feeConfig) return;
-
-    // Get session to access session date for fixed member fee lookup
-    const session = await this.prisma.session.findUnique({
-      where: { id: sessionId },
-      select: { startTime: true },
-    });
-
-    if (!session) return;
-
-    const players = await this.prisma.player.findMany({
+    const players = await tx.player.findMany({
       where: {
-        sessionId,
+        sessionId: session.id,
         // Only approved players are billed — pending/rejected must not be.
         registrationStatus: RegistrationStatus.APPROVED,
       },
-      select: {
-        id: true,
-        gender: true,
-        userId: true,
-        createdByUserId: true,
-        isClubMember: true,
-        clubId: true,
-      },
+      select: BILLED_PLAYER_SELECT,
     });
 
-    for (const player of players) {
-      const { amount, clubFeeApplied } =
-        await this.calculatePaymentAmountForPlayer(feeConfig, player, session);
-      await this.syncPlayerClubFeeApplied(player.id, clubFeeApplied);
+    const groups = await this.groupPlayersByFee(
+      tx,
+      feeConfig,
+      players,
+      session
+    );
+    for (const group of groups) await this.syncClubFeeApplied(tx, group);
 
-      // Check if payment record already exists
-      const existing = await this.prisma.paymentRecord.findUnique({
-        where: { playerId: player.id },
-      });
-
-      if (!existing) {
-        await this.prisma.paymentRecord.create({
-          data: {
-            sessionId,
-            playerId: player.id,
-            hostId,
-            registeredByUserId: player.createdByUserId,
-            amount,
-            status: PaymentStatus.PENDING,
-          },
-        });
-      }
-    }
+    await tx.paymentRecord.createMany({
+      data: groups.flatMap(({ amount, players }) =>
+        players.map((player) => ({
+          sessionId: session.id,
+          playerId: player.id,
+          hostId: session.hostId,
+          registeredByUserId: player.createdByUserId,
+          amount,
+          status: PaymentStatus.PENDING,
+        }))
+      ),
+      // A player who already has a record keeps it.
+      skipDuplicates: true,
+    });
   }
 
-  // Helper: Update payment amounts when fee config changes
-  private async updatePaymentAmounts(
-    sessionId: string,
-    feeConfig: { maleFee?: number | null; femaleFee?: number | null }
-  ) {
-    // Get session for date lookup
-    const session = await this.prisma.session.findUnique({
-      where: { id: sessionId },
-      select: { startTime: true },
+  /**
+   * Brings every payment record of the session to its current amount and
+   * returns how many changed. Records frozen by a cost split are left alone
+   * (see {@link isFrozenBySplit}).
+   */
+  private async syncPaymentAmounts(
+    tx: Prisma.TransactionClient,
+    feeConfig: FeeAmounts,
+    session: { id: string; startTime: Date | null }
+  ): Promise<number> {
+    const isSplit = feeConfig.feeType === FeeType.SPLIT_EVENLY;
+    const isApprovedFrozen = isSplit && feeConfig.splitMaleAmount != null;
+
+    const players = await tx.player.findMany({
+      where: { paymentRecord: { is: { sessionId: session.id } } },
+      select: BILLED_PLAYER_SELECT,
     });
 
-    if (!session) return;
+    let updatedCount = 0;
+    for (const group of await this.groupPlayersByFee(
+      tx,
+      feeConfig,
+      players,
+      session
+    )) {
+      await this.syncClubFeeApplied(tx, group);
 
-    const payments = await this.prisma.paymentRecord.findMany({
-      where: { sessionId },
-      include: {
-        player: {
-          select: {
-            id: true,
-            gender: true,
-            userId: true,
-            isClubMember: true,
-            clubId: true,
+      const { amount } = group;
+      const outdated = {
+        playerId: { in: group.players.map((player) => player.id) },
+        amount: { not: amount },
+        ...(isSplit && { splitLocked: false }),
+      };
+      // Unpaid records first: the update locks them, so one approved meanwhile
+      // is approved at the new amount.
+      const unpaid = await tx.paymentRecord.updateMany({
+        where: {
+          ...outdated,
+          status: { in: [PaymentStatus.PENDING, PaymentStatus.REJECTED] },
+        },
+        data: { amount },
+      });
+      // An approval or a proof sent for the old amount is no longer valid.
+      const reset = await tx.paymentRecord.updateMany({
+        where: {
+          ...outdated,
+          status: {
+            in: isApprovedFrozen
+              ? [PaymentStatus.SUBMITTED]
+              : [PaymentStatus.SUBMITTED, PaymentStatus.APPROVED],
           },
         },
-      },
-    });
-
-    for (const payment of payments) {
-      const { amount: newAmount, clubFeeApplied } =
-        await this.calculatePaymentAmountForPlayer(
-          { feeType: FeeType.FIXED, ...feeConfig },
-          payment.player,
-          session
-        );
-      await this.syncPlayerClubFeeApplied(payment.player.id, clubFeeApplied);
-
-      if (payment.amount !== newAmount) {
-        const shouldResetStatus =
-          payment.status === PaymentStatus.APPROVED ||
-          payment.status === PaymentStatus.SUBMITTED;
-
-        await this.prisma.paymentRecord.update({
-          where: { id: payment.id },
-          data: {
-            amount: newAmount,
-            ...(shouldResetStatus && {
-              status: PaymentStatus.PENDING,
-              submittedAt: null,
-              approvedAt: null,
-              rejectedAt: null,
-            }),
-          },
-        });
-      }
+        data: {
+          amount,
+          status: PaymentStatus.PENDING,
+          submittedAt: null,
+          approvedAt: null,
+          rejectedAt: null,
+        },
+      });
+      updatedCount += unpaid.count + reset.count;
     }
+    return updatedCount;
   }
 
   // Helper: Calculate split per player
   private async calculateSplitPerPlayer(
+    tx: Prisma.TransactionClient,
     sessionId: string,
     splitTotal: number
   ): Promise<number> {
-    const playerCount = await this.prisma.player.count({
+    const playerCount = await tx.player.count({
       where: {
         sessionId,
         registrationStatus: RegistrationStatus.APPROVED,
@@ -707,10 +706,11 @@ export class FeeService {
 
   // Helper: Update split payment amounts
   private async updateSplitPaymentAmounts(
+    tx: Prisma.TransactionClient,
     sessionId: string,
     splitPerPlayer: number
   ) {
-    await this.prisma.paymentRecord.updateMany({
+    await tx.paymentRecord.updateMany({
       where: {
         sessionId,
         splitLocked: false,

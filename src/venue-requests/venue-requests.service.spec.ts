@@ -113,7 +113,7 @@ describe('VenueRequestsService', () => {
           numberOfCourts: 8,
         },
       },
-      include: expect.anything(),
+      include: expect.anything() as unknown,
     });
   });
 

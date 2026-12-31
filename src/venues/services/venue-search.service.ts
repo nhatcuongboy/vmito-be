@@ -12,10 +12,35 @@ import { SearchVenueDto } from '../dto/search-venue.dto';
 import { removeVietnameseTones } from '../../common/utils/string.utils';
 import { SPORT_PREFIX } from '../venue-search-terms.util';
 import { VENUE_PUBLIC_OMIT } from '../venue-public-omit.constant';
+import { Recommendation } from '../../recommendations/recommendation.types';
 import { UserRecommendationContextService } from '../../recommendations/user-recommendation-context.service';
 import { sortByRecommendation } from '../../recommendations/recommendation.utils';
 import { distanceKm } from '../../common/utils/geo.utils';
 import { VenueRecommendationsService } from './venue-recommendations.service';
+
+/** What filtering by radius and every in-memory ordering need from a venue. */
+const VENUE_RANKING_SELECT = {
+  id: true,
+  name: true,
+  sportType: true,
+  address: true,
+  lat: true,
+  lng: true,
+  district: true,
+  newDistrict: true,
+  isVerified: true,
+} satisfies Prisma.VenueSelect;
+
+type VenueRankingFields = Prisma.VenueGetPayload<{
+  select: typeof VENUE_RANKING_SELECT;
+}>;
+
+type RankedVenue = VenueRankingFields & {
+  distance: number | null;
+  recommendation?: Recommendation;
+};
+
+type PublicVenue = Prisma.VenueGetPayload<{ omit: typeof VENUE_PUBLIC_OMIT }>;
 
 /** Public venue search (`GET /venues/search`): filters, relevance and distance ordering. */
 @Injectable()
@@ -230,24 +255,36 @@ export class VenueSearchService {
     const requiresInMemoryPagination =
       isRelevanceSort || isDistanceSort || isRecommended || isPopularSort;
 
-    const [venues, total] = await Promise.all([
-      this.prisma.venue.findMany({
+    // Relevance and distance are ranked after fetching. They must not be
+    // paginated in the database first, otherwise page 1 would only be
+    // correctly ranked inside an arbitrary subset of venues. Those orderings
+    // read every match, so they load the ranking columns only; the page itself
+    // is loaded in full once it is known.
+    let candidates: VenueRankingFields[];
+    let pageVenues: PublicVenue[] | null = null;
+    let total: number;
+    if (requiresInMemoryPagination) {
+      candidates = await this.prisma.venue.findMany({
         where,
-        skip: requiresInMemoryPagination ? undefined : skip,
-        // Relevance and distance are ranked after fetching. They must not be
-        // paginated in the database first, otherwise page 1 would only be
-        // correctly ranked inside an arbitrary subset of venues.
-        take: requiresInMemoryPagination ? undefined : limit,
-        orderBy: requiresInMemoryPagination
-          ? undefined
-          : this.buildOrderBy(sortBy, sortOrder),
-        omit: VENUE_PUBLIC_OMIT,
-      }),
-      this.prisma.venue.count({ where }),
-    ]);
+        select: VENUE_RANKING_SELECT,
+      });
+      total = candidates.length;
+    } else {
+      [pageVenues, total] = await Promise.all([
+        this.prisma.venue.findMany({
+          where,
+          skip,
+          take: limit,
+          orderBy: this.buildOrderBy(sortBy, sortOrder),
+          omit: VENUE_PUBLIC_OMIT,
+        }),
+        this.prisma.venue.count({ where }),
+      ]);
+      candidates = pageVenues;
+    }
 
     // Post-fetch: distance calculation and filtering
-    let result = venues.map((venue) => ({
+    let result: RankedVenue[] = candidates.map((venue) => ({
       ...venue,
       distance:
         lat !== undefined && lng !== undefined && venue.lat && venue.lng
@@ -372,6 +409,14 @@ export class VenueSearchService {
       ).slice(skip, skip + limit);
     }
 
+    const venues =
+      pageVenues ??
+      (await this.prisma.venue.findMany({
+        where: { id: { in: result.map((v) => v.id) } },
+        omit: VENUE_PUBLIC_OMIT,
+      }));
+    const venuesById = new Map(venues.map((venue) => [venue.id, venue]));
+
     const favoriteSet = favoriteOnly
       ? new Set(result.map((v) => v.id))
       : userId
@@ -383,7 +428,17 @@ export class VenueSearchService {
         : new Set<string>();
 
     return {
-      data: result.map((v) => ({ ...v, isFavorite: favoriteSet.has(v.id) })),
+      data: result.flatMap(({ id, distance, recommendation }) => {
+        const venue = venuesById.get(id);
+        // Deleted between ranking and loading the page.
+        if (!venue) return [];
+        return {
+          ...venue,
+          distance,
+          ...(recommendation && { recommendation }),
+          isFavorite: favoriteSet.has(id),
+        };
+      }),
       pagination: {
         page,
         limit,
