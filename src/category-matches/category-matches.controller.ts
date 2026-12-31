@@ -20,6 +20,7 @@ import { UpdateSetScoreDto } from '../categories/dto/update-set-score.dto';
 import { AssignRefereeDto } from '../categories/dto/assign-referee.dto';
 import { BulkScheduleDto } from './dto/bulk-schedule.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RefreshableOptionalJwtAuthGuard } from '../auth/guards/refreshable-optional-jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
 import { MyNextMatchesService } from './my-next-matches.service';
@@ -76,9 +77,10 @@ export class CategoryMatchesController {
   }
 
   @Public()
+  @UseGuards(RefreshableOptionalJwtAuthGuard)
   @Get(':id')
-  getMatch(@Param('id') id: string) {
-    return this.categoriesService.getMatchById(id);
+  getMatch(@Param('id') id: string, @CurrentUser() user?: CurrentUserPayload) {
+    return this.categoriesService.getMatchById(id, user);
   }
 
   @Put(':id')

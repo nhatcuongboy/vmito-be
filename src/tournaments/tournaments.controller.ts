@@ -27,6 +27,7 @@ import { AddTournamentVenueDto } from './dto/add-tournament-venue.dto';
 import { ScoreboardQueryDto } from './dto/scoreboard-query.dto';
 import { SaveTournamentPairDto } from './dto/tournament-pair.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RefreshableOptionalJwtAuthGuard } from '../auth/guards/refreshable-optional-jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
@@ -172,9 +173,10 @@ export class TournamentsController {
   }
 
   @Public()
+  @UseGuards(RefreshableOptionalJwtAuthGuard)
   @Get(':id/players')
-  getPlayers(@Param('id') id: string) {
-    return this.tournamentsService.getPlayers(id);
+  getPlayers(@Param('id') id: string, @CurrentUser() user?: AuthenticatedUser) {
+    return this.tournamentsService.getPlayers(id, user);
   }
 
   @Post(':id/players')

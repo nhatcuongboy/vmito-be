@@ -6,7 +6,15 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  PUBLIC_HOST_SELECT,
+  toPublicHost,
+} from '../common/utils/public-host.utils';
 import { liveWaitTime } from '../common/wait-time.utils';
+import {
+  hideOtherPlayerContacts,
+  withoutPhone,
+} from '../common/utils/player-code.utils';
 import { CreateSessionDto } from './dto/create-session.dto';
 import { UpdateSessionDto } from './dto/update-session.dto';
 import { CourtDirection, SessionStatus } from '@prisma/client';
@@ -78,14 +86,7 @@ export class SessionsService {
         OR: [{ id: identifier }, { slug: identifier }],
       },
       include: {
-        host: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-          },
-        },
+        host: { select: PUBLIC_HOST_SELECT },
         venue: { omit: VENUE_PUBLIC_OMIT },
         courts: {
           orderBy: {
@@ -168,6 +169,7 @@ export class SessionsService {
             confirmedByPlayer: true,
             requireConfirmInfo: true,
             joinCode: true,
+            phone: true,
             registrationStatus: true,
             isClubMember: true,
             clubId: true,
@@ -227,12 +229,11 @@ export class SessionsService {
       throw new NotFoundException('Session not found');
     }
 
+    const isHost = user
+      ? await this.sessionAccess.canViewAsHost(session, user)
+      : false;
+
     if (session.isInternal) {
-      const isHost =
-        user &&
-        (user.userId === session.hostId ||
-          user.role === 'ADMIN' ||
-          (await this.sessionAccess.isManager(session.id, user.userId)));
       const isParticipant =
         user &&
         session.players.some(
@@ -290,8 +291,13 @@ export class SessionsService {
       };
     });
 
-    const allPlayers = session.players.map((p) => ({
-      ...p,
+    const allPlayers = hideOtherPlayerContacts(
+      session.players,
+      user,
+      isHost
+    ).map((p) => ({
+      // The host's edit form is filled from here and saves the phone back
+      ...(isHost ? p : withoutPhone(p)),
       // registrationStatus is already in the select
       // The stored counter only used to advance via a per-minute heartbeat
       // clients called while a page was open (see wait-time.utils.ts); derive
@@ -310,6 +316,7 @@ export class SessionsService {
 
     return {
       ...session,
+      host: toPublicHost(session.host),
       players: approvedPlayers,
       pendingPlayers: pendingPlayers,
       courts: processedCourts,

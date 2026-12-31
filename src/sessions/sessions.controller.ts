@@ -36,6 +36,7 @@ import { RecommendationResponseDto } from './dto/recommendation-response.dto';
 import { SessionSuggestionsQueryDto } from './dto/session-suggestions.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
+import { RefreshableOptionalJwtAuthGuard } from '../auth/guards/refreshable-optional-jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
@@ -382,7 +383,7 @@ export class SessionsController {
   }
 
   @Public()
-  @UseGuards(OptionalJwtAuthGuard)
+  @UseGuards(RefreshableOptionalJwtAuthGuard)
   @Get(':id')
   findOne(
     @Param('id') id: string,
@@ -586,8 +587,11 @@ export class SessionsController {
   }
 
   @Get(':id/status')
-  getStatus(@Param('id') id: string) {
-    return this.sessionsService.getStatus(id);
+  getStatus(
+    @Param('id') id: string,
+    @CurrentUser() user: { userId: string; role: string }
+  ) {
+    return this.sessionsService.getStatus(id, user);
   }
 
   @Patch('bulk/status')
@@ -641,8 +645,11 @@ export class SessionsController {
   }
 
   @Get(':id/players')
-  getPlayers(@Param('id') id: string) {
-    return this.sessionsService.getPlayers(id);
+  getPlayers(
+    @Param('id') id: string,
+    @CurrentUser() user: { userId: string; role: string }
+  ) {
+    return this.sessionsService.getPlayers(id, user);
   }
 
   @Get(':id/courts')
@@ -700,8 +707,11 @@ export class SessionsController {
   }
 
   @Get(':id/wait-times')
-  getWaitTimeStats(@Param('id') id: string) {
-    return this.sessionsService.getWaitTimeStats(id);
+  getWaitTimeStats(
+    @Param('id') id: string,
+    @CurrentUser() user: { userId: string; role: string }
+  ) {
+    return this.sessionsService.getWaitTimeStats(id, user);
   }
 
   @Post(':id/cover-photo')

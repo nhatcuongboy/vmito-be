@@ -16,6 +16,7 @@ import {
 import { FeeService } from '../../fee/fee.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { liveWaitTime } from '../../common/wait-time.utils';
+import { hidePlayerContact } from '../../common/utils/player-code.utils';
 import { PlayerClubMembershipService } from './player-club-membership.service';
 
 /** A player's state inside a session: check-in, inactive, edits, status lookups. */
@@ -30,7 +31,22 @@ export class PlayerSessionStateService {
     private readonly clubMembership: PlayerClubMembershipService
   ) {}
 
+  /**
+   * Open to guests, who are not signed in, so the result carries no code and
+   * only the phone number this request sent.
+   */
   async confirm(id: string, confirmPlayerDto: ConfirmPlayerDto) {
+    const player = await this.saveConfirmation(id, confirmPlayerDto);
+    return {
+      ...hidePlayerContact(player),
+      phone: confirmPlayerDto.phone ?? null,
+    };
+  }
+
+  private async saveConfirmation(
+    id: string,
+    confirmPlayerDto: ConfirmPlayerDto
+  ) {
     const existingPlayer = await this.prisma.player.findUnique({
       where: { id },
       include: {
@@ -374,7 +390,8 @@ export class PlayerSessionStateService {
     return { message: 'Player deleted successfully' };
   }
 
-  async getPlayerForGuest(playerId: string) {
+  /** Without the player's code, only what the session page already shows. */
+  async getPlayerForGuest(playerId: string, code?: string) {
     const player = await this.prisma.player.findUnique({
       where: { id: playerId },
       select: {
@@ -402,7 +419,9 @@ export class PlayerSessionStateService {
       throw new NotFoundException('Player not found');
     }
 
-    return player;
+    return code && code === player.joinCode
+      ? player
+      : hidePlayerContact(player);
   }
 
   async getPlayerStatusById(playerId: string, joinCode: string) {
@@ -431,6 +450,8 @@ export class PlayerSessionStateService {
     const session = await this.prisma.session.findUnique({
       where: { id: player.sessionId },
       include: {
+        // Guests see who runs the session, not the host's contact details
+        host: { select: { id: true, name: true } },
         courts: {
           include: {
             currentMatch: {
@@ -459,11 +480,29 @@ export class PlayerSessionStateService {
       throw new NotFoundException('Session not found');
     }
 
+    // The code belongs to one player: it does not open the others' details.
+    const hideOthers = <T extends { id: string }>(other: T) =>
+      other.id === player.id ? other : hidePlayerContact(other);
+
     return {
       playerId: player.id,
       sessionId: player.sessionId,
       verified: true,
-      session,
+      session: {
+        ...session,
+        players: session.players.map(hideOthers),
+        courts: session.courts.map((court) => ({
+          ...court,
+          currentPlayers: court.currentPlayers.map(hideOthers),
+          currentMatch: court.currentMatch && {
+            ...court.currentMatch,
+            players: court.currentMatch.players.map((matchPlayer) => ({
+              ...matchPlayer,
+              player: hideOthers(matchPlayer.player),
+            })),
+          },
+        })),
+      },
     };
   }
 

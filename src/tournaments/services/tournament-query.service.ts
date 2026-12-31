@@ -2,8 +2,10 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ScoreboardQueryDto } from '../dto/scoreboard-query.dto';
 import { VENUE_PUBLIC_OMIT } from '../../venues/venues.service';
+import { UMPIRE_PUBLIC_OMIT } from '../public-contacts';
+import { PUBLIC_HOST_SELECT, withPublicHost } from '../public-host';
 import { MatchStatus } from '@prisma/client';
-import { MATCH_SCORING_INCLUDE } from '../../categories/scoring/match-include';
+import { PUBLIC_MATCH_SCORING_INCLUDE } from '../../categories/scoring/match-include';
 import { normalizeMatchForBroadcast } from '../../categories/scoring/normalize-match';
 
 /** Read models for one tournament: detail, matches, progress, scoreboard, courts. */
@@ -18,14 +20,7 @@ export class TournamentQueryService {
         OR: [{ id: idOrSlug }, { slug: idOrSlug }],
       },
       include: {
-        host: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-          },
-        },
+        host: { select: PUBLIC_HOST_SELECT },
         venue: { omit: VENUE_PUBLIC_OMIT },
         tournamentVenues: {
           include: {
@@ -49,6 +44,7 @@ export class TournamentQueryService {
           },
         },
         umpires: {
+          omit: UMPIRE_PUBLIC_OMIT,
           orderBy: {
             createdAt: 'asc',
           },
@@ -86,7 +82,7 @@ export class TournamentQueryService {
       },
     });
 
-    return { ...tournament, scheduledMatchesCount };
+    return { ...withPublicHost(tournament), scheduledMatchesCount };
   }
 
   // --- All Matches across categories ---
@@ -267,7 +263,7 @@ export class TournamentQueryService {
           : status,
         ...(courtIds.length > 0 && { courtId: { in: courtIds } }),
       },
-      include: MATCH_SCORING_INCLUDE,
+      include: PUBLIC_MATCH_SCORING_INCLUDE,
       orderBy: [{ courtId: 'asc' }, { matchNumber: 'asc' }],
     });
 

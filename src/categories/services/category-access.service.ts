@@ -92,25 +92,58 @@ export class CategoryAccessService {
       include: MATCH_SCORING_INCLUDE,
     });
     if (!match) throw new NotFoundException('Match not found');
-    const isHost = match.category.tournament.hostId === userId;
-    const isAdmin = role === 'ADMIN';
-    const isAssignedReferee =
-      !!match.referee?.userId && match.referee.userId === userId;
-    const isManager =
-      isHost || isAdmin || isAssignedReferee
-        ? false
-        : await this.access.hasManageAccess({
-            tournamentId: match.category.tournamentId,
-            hostId: match.category.tournament.hostId,
-            userId,
-            role,
-            scope: 'RESULTS',
-          });
-    if (!isHost && !isAdmin && !isAssignedReferee && !isManager) {
+    if (!(await this.canScore(match, userId, role))) {
       throw new ForbiddenException(
         'You are not authorized to score this match'
       );
     }
     return match;
+  }
+
+  /** Whether the user may score the match; false when it does not exist. */
+  async canScoreMatch(
+    matchId: string,
+    userId: string,
+    role?: string
+  ): Promise<boolean> {
+    const match = await this.prisma.categoryMatch.findUnique({
+      where: { id: matchId },
+      select: {
+        referee: { select: { userId: true } },
+        category: {
+          select: {
+            tournamentId: true,
+            tournament: { select: { hostId: true } },
+          },
+        },
+      },
+    });
+    return !!match && this.canScore(match, userId, role);
+  }
+
+  /** The assigned referee, the host, an admin or a RESULTS manager. */
+  private async canScore(
+    match: {
+      referee: { userId: string | null } | null;
+      category: { tournamentId: string; tournament: { hostId: string } };
+    },
+    userId: string,
+    role?: string
+  ): Promise<boolean> {
+    const { tournamentId, tournament } = match.category;
+    if (
+      role === 'ADMIN' ||
+      tournament.hostId === userId ||
+      match.referee?.userId === userId
+    ) {
+      return true;
+    }
+    return this.access.hasManageAccess({
+      tournamentId,
+      hostId: tournament.hostId,
+      userId,
+      role,
+      scope: 'RESULTS',
+    });
   }
 }

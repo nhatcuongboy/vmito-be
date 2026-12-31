@@ -1,5 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  PUBLIC_HOST_SELECT,
+  toPublicHost,
+} from '../../common/utils/public-host.utils';
 import { Prisma } from '@prisma/client';
 import { ScoringEngine } from '../utils/scoring-engine';
 
@@ -32,9 +36,7 @@ export class SessionRecommendationsService {
       where: { id: sessionId },
       include: {
         venue: true,
-        host: {
-          select: { id: true, name: true, email: true, image: true },
-        },
+        host: { select: PUBLIC_HOST_SELECT },
         feeConfig: true,
       },
     });
@@ -71,9 +73,7 @@ export class SessionRecommendationsService {
     const candidates = await this.prisma.session.findMany({
       where,
       include: {
-        host: {
-          select: { id: true, name: true, email: true, image: true },
-        },
+        host: { select: PUBLIC_HOST_SELECT },
         venue: true,
         feeConfig: true,
         _count: {
@@ -149,7 +149,7 @@ export class SessionRecommendationsService {
               lng: candidate.venue.lng || 0,
             }
           : null,
-        host: candidate.host,
+        host: toPublicHost(candidate.host),
         feeConfig: candidate.feeConfig
           ? {
               feeType: candidate.feeConfig.feeType,
@@ -257,9 +257,7 @@ export class SessionRecommendationsService {
     const popularSessions = await this.prisma.session.findMany({
       where,
       include: {
-        host: {
-          select: { id: true, name: true, email: true, image: true },
-        },
+        host: { select: PUBLIC_HOST_SELECT },
         venue: true,
         feeConfig: true,
         _count: {
@@ -306,7 +304,7 @@ export class SessionRecommendationsService {
                 lng: session.venue.lng || 0,
               }
             : null,
-          host: session.host,
+          host: toPublicHost(session.host),
           feeConfig: session.feeConfig
             ? {
                 feeType: session.feeConfig.feeType,

@@ -25,6 +25,7 @@ describe('VenueRequestsService', () => {
 
     service = new VenueRequestsService(
       {
+        user: { findMany: jest.fn().mockResolvedValue([]) },
         venue: { findUnique: venueFindUnique },
         venueRequest: {
           create: venueRequestCreate,
@@ -33,7 +34,7 @@ describe('VenueRequestsService', () => {
         },
       } as never,
       { create: venueCreate, update: venueUpdate } as never,
-      {} as never,
+      { syncBadges: jest.fn() } as never,
       {} as never
     );
   });
@@ -66,7 +67,13 @@ describe('VenueRequestsService', () => {
       },
       include: {
         submittedBy: {
-          select: { id: true, name: true, email: true, image: true },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            image: true,
+            phone: true,
+          },
         },
         reviewedBy: {
           select: { id: true, name: true, email: true, image: true },
@@ -108,6 +115,81 @@ describe('VenueRequestsService', () => {
       },
       include: expect.anything(),
     });
+  });
+
+  it('stores normalized extra phones without the primary number', async () => {
+    venueFindUnique.mockResolvedValue({ id: 'venue-1' });
+
+    await service.create(
+      {
+        type: VenueRequestType.UPDATE,
+        venueId: 'venue-1',
+        payload: {
+          phone: '0901234567',
+          additionalPhones: [
+            { number: '0901 234 567' },
+            { number: '0912 345 678', label: ' Quản lý ' },
+          ],
+        },
+      },
+      'user-1'
+    );
+
+    expect(venueRequestCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          payload: {
+            phone: '0901234567',
+            additionalPhones: [{ number: '0912345678', label: 'Quản lý' }],
+          },
+        }) as unknown,
+      })
+    );
+  });
+
+  it.each([[[{ number: '0912345678' }]], [[]]])(
+    'forwards extra phones %j when approving an UPDATE',
+    async (additionalPhones) => {
+      venueRequestFindUnique.mockResolvedValue({
+        id: 'request-1',
+        type: VenueRequestType.UPDATE,
+        status: VenueRequestStatus.PENDING,
+        venueId: 'venue-1',
+        payload: { additionalPhones },
+      });
+      venueUpdate.mockResolvedValue({ id: 'venue-1', name: 'Sân A' });
+      // Notification delivery is not under test here.
+      jest
+        .spyOn(service as never, 'sendApprovalNotification')
+        .mockResolvedValue(undefined as never);
+
+      await service.approve('request-1', 'admin-1');
+
+      expect(venueUpdate).toHaveBeenCalledWith('venue-1', { additionalPhones });
+    }
+  );
+
+  it('keeps submitted extra phones when an admin edit omits them', async () => {
+    venueRequestFindUnique.mockResolvedValue({
+      id: 'request-1',
+      type: VenueRequestType.CREATE,
+      status: VenueRequestStatus.PENDING,
+      payload: { additionalPhones: [{ number: '0912345678' }] },
+    });
+
+    await service.update('request-1', {
+      payload: { name: 'Sân A', address: '1 A', city: 'HCM', district: 'Q1' },
+    });
+
+    expect(venueRequestUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          payload: expect.objectContaining({
+            additionalPhones: [{ number: '0912345678' }],
+          }) as unknown,
+        },
+      })
+    );
   });
 
   it('rejects editing a non-CREATE request', async () => {

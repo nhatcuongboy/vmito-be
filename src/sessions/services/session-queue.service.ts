@@ -4,6 +4,11 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { SessionAccessService } from '../../common/session-access/session-access.service';
+import {
+  hideOtherPlayerContacts,
+  type IPlayerViewer,
+} from '../../common/utils/player-code.utils';
 import { liveWaitTime } from '../../common/wait-time.utils';
 import { SessionsGateway } from '../sessions.gateway';
 
@@ -12,7 +17,8 @@ import { SessionsGateway } from '../sessions.gateway';
 export class SessionQueueService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly sessionsGateway: SessionsGateway
+    private readonly sessionsGateway: SessionsGateway,
+    private readonly sessionAccess: SessionAccessService
   ) {}
 
   async autoAssign(id: string) {
@@ -333,7 +339,7 @@ export class SessionQueueService {
     };
   }
 
-  async getWaitTimeStats(id: string) {
+  async getWaitTimeStats(id: string, viewer?: IPlayerViewer) {
     // Validate session exists
     const session = await this.prisma.session.findUnique({
       where: { id },
@@ -415,10 +421,20 @@ export class SessionQueueService {
           : 0,
     };
 
+    const canManage = await this.sessionAccess.canViewAsHost(session, viewer);
+
     return {
       stats,
-      waitingPlayers,
-      playingPlayers,
+      waitingPlayers: hideOtherPlayerContacts(
+        waitingPlayers,
+        viewer,
+        canManage
+      ),
+      playingPlayers: hideOtherPlayerContacts(
+        playingPlayers,
+        viewer,
+        canManage
+      ),
       lastUpdated: new Date().toISOString(),
     };
   }

@@ -11,6 +11,7 @@ import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { TournamentsService } from './tournaments.service';
 import { UpdateTournamentPlayerDto } from './dto/create-tournament-player.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RefreshableOptionalJwtAuthGuard } from '../auth/guards/refreshable-optional-jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
 
@@ -27,9 +28,10 @@ export class TournamentPlayersController {
   constructor(private readonly service: TournamentsService) {}
 
   @Public()
+  @UseGuards(RefreshableOptionalJwtAuthGuard)
   @Get(':id')
-  getPlayer(@Param('id') id: string) {
-    return this.service.getPlayer(id);
+  getPlayer(@Param('id') id: string, @CurrentUser() user?: CurrentUserPayload) {
+    return this.service.getPlayer(id, user);
   }
 
   @Public()

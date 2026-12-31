@@ -255,6 +255,37 @@ export class SessionAccessService {
   }
 
   /**
+   * Confirming a slot is open to guests without an account, who prove it is
+   * theirs with the player's own code. Anyone else needs the same rights as
+   * for editing the player.
+   */
+  async assertPlayerConfirmAccess(
+    playerId: string,
+    code?: string,
+    user?: { userId: string; role?: string }
+  ): Promise<void> {
+    if (code) {
+      const player = await this.prisma.player.findUnique({
+        where: { id: playerId },
+        select: { joinCode: true },
+      });
+      if (player?.joinCode === code) return;
+    }
+    if (!user) {
+      throw new ForbiddenException({
+        code: 'PLAYER_CODE_REQUIRED',
+        message: 'A valid player code is required',
+      });
+    }
+    await this.assertPlayerSelfOrSessionAccess(
+      playerId,
+      user.userId,
+      user.role,
+      'PLAYERS'
+    );
+  }
+
+  /**
    * Deleting a player cascades to their PaymentRecord, so removing someone
    * whose payment was already approved erases money the host received. That
    * takes SESSION; any other removal is a PLAYERS action.
@@ -397,6 +428,18 @@ export class SessionAccessService {
       select: { id: true },
     });
     return !!manager;
+  }
+
+  /** Host, system admin or any co-host. False for an anonymous caller. */
+  async canViewAsHost(
+    session: { id: string; hostId: string },
+    user?: { userId: string; role?: string }
+  ): Promise<boolean> {
+    if (!user) return false;
+    return (
+      this.isHostOrAdmin(session.hostId, user.userId, user.role) ||
+      (await this.isManager(session.id, user.userId))
+    );
   }
 
   /** Sessions a user owns, or co-hosts with `scope` while they are live. */

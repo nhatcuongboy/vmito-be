@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  PUBLIC_HOST_SELECT,
+  toPublicHost,
+} from '../../common/utils/public-host.utils';
 import { FavoriteType, Prisma, SessionStatus, SportType } from '@prisma/client';
 import { removeVietnameseTones } from '../../common/utils/string.utils';
 import { FavoritesService } from '../../favorites/favorites.service';
@@ -192,14 +196,7 @@ export class SessionListingService {
     const data = await this.prisma.session.findMany({
       where,
       include: {
-        host: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-          },
-        },
+        host: { select: PUBLIC_HOST_SELECT },
         venue: true,
         feeConfig: true,
         _count: {
@@ -232,7 +229,11 @@ export class SessionListingService {
         : new Set<string>();
 
     return {
-      data: pageData.map((s) => ({ ...s, isFavorite: favoriteSet.has(s.id) })),
+      data: pageData.map((s) => ({
+        ...s,
+        host: toPublicHost(s.host),
+        isFavorite: favoriteSet.has(s.id),
+      })),
       total,
       page,
       limit,
