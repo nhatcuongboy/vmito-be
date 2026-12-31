@@ -1,19 +1,23 @@
 import { PaymentStatus } from '@prisma/client';
-import { PaymentsService } from './payments.service';
+import { PaymentReminderSyncService } from './services/payment-reminder-sync.service';
+import { PaymentReviewService } from './services/payment-review.service';
+import { PaymentSubmissionService } from './services/payment-submission.service';
 
-describe('PaymentsService decision notices', () => {
+describe('PaymentReviewService decision notices', () => {
   const findUnique = jest.fn();
   const createForUser = jest.fn();
-  const service = new PaymentsService(
-    {
-      paymentRecord: {
-        findUnique,
-        update: jest.fn().mockResolvedValue({ id: 'pay1', amount: 50000 }),
-      },
-      paymentReminderPayment: { findMany: jest.fn().mockResolvedValue([]) },
-    } as never,
+  const prisma = {
+    paymentRecord: {
+      findUnique,
+      update: jest.fn().mockResolvedValue({ id: 'pay1', amount: 50000 }),
+    },
+    paymentReminderPayment: { findMany: jest.fn().mockResolvedValue([]) },
+  } as never;
+  const service = new PaymentReviewService(
+    prisma,
     { assertAccess: jest.fn(), assertNotOwnRecord: jest.fn() } as never,
-    { createForUser } as never
+    { createForUser } as never,
+    new PaymentReminderSyncService(prisma)
   );
   const payment = (status: PaymentStatus) => ({
     id: 'pay1',
@@ -53,28 +57,30 @@ describe('PaymentsService decision notices', () => {
   });
 });
 
-describe('PaymentsService proof notice', () => {
+describe('PaymentSubmissionService proof notice', () => {
   const submit = async (recipients: string[], submitter: string) => {
     const createForUser = jest.fn().mockResolvedValue({});
     const recipientsOf = jest.fn().mockResolvedValue(recipients);
-    const service = new PaymentsService(
-      {
-        paymentRecord: {
-          findUnique: jest.fn().mockResolvedValue({
-            id: 'pay1',
-            amount: 50000,
-            status: PaymentStatus.PENDING,
-            sessionId: 's1',
-            hostId: 'host',
-            player: { userId: submitter },
-            registeredByUserId: null,
-          }),
-          update: jest.fn().mockResolvedValue({ id: 'pay1' }),
-        },
-        paymentReminderPayment: { findMany: jest.fn().mockResolvedValue([]) },
-      } as never,
+    const prisma = {
+      paymentRecord: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'pay1',
+          amount: 50000,
+          status: PaymentStatus.PENDING,
+          sessionId: 's1',
+          hostId: 'host',
+          player: { userId: submitter },
+          registeredByUserId: null,
+        }),
+        update: jest.fn().mockResolvedValue({ id: 'pay1' }),
+      },
+      paymentReminderPayment: { findMany: jest.fn().mockResolvedValue([]) },
+    } as never;
+    const service = new PaymentSubmissionService(
+      prisma,
       { recipients: recipientsOf } as never,
-      { createForUser } as never
+      { createForUser } as never,
+      new PaymentReminderSyncService(prisma)
     );
     await service.submit('pay1', {} as never, submitter);
     await new Promise(setImmediate);
