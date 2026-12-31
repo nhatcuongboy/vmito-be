@@ -50,6 +50,7 @@ model User {
   managedSessions                SessionManager[]                 @relation("ManagedSessions")
   tournamentPlayers              TournamentPlayer[]               @relation("TournamentPlayers")
   tournamentRegistrationRequests TournamentRegistrationRequest[]  @relation("TournamentRegistrationRequester")
+  tournamentDraws                TournamentDraw[]                 @relation("TournamentDrawCreator")
   refreshTokens                  RefreshToken[]
   webViewSessions                WebViewSession[]
   paymentSettings                HostPaymentSettings[]
@@ -1958,6 +1959,8 @@ model Tournament {
   sportType            SportType        @default(BADMINTON)
   isPublished          Boolean          @default(false)
   scheduleType         ScheduleType?
+  // NEXT_AVAILABLE only: give the next match a random free court, not the lowest
+  randomCourts         Boolean          @default(false)
   coverPhoto           String?
   coverPhotoPublicId   String?
   youtubeVideoUrls     String[]         @default([])
@@ -1985,6 +1988,7 @@ model Tournament {
   scheduleConfig       ScheduleConfiguration?
   sponsors             TournamentSponsor[]
   registrationRequests TournamentRegistrationRequest[]
+  draws                TournamentDraw[]
 
   @@map("tournaments")
 }
@@ -2092,6 +2096,7 @@ model Category {
   // Self-registration: only effective while Tournament.registrationOpen is true.
   registrationEnabled    Boolean                  @default(true)
   maxRegistrations       Int? // null = unlimited
+  allowSoloRegistration  Boolean                  @default(false) // Teams of two only: sign up alone, get a partner from the organizer
   createdAt              DateTime                 @default(now())
   updatedAt              DateTime                 @updatedAt
 
@@ -2101,6 +2106,7 @@ model Category {
   groups               CategoryGroup[]
   matches              CategoryMatch[]
   registrationRequests TournamentRegistrationRequest[]
+  draws                TournamentDraw[]
 
   @@unique([tournamentId, name])
   @@map("categories")
@@ -2383,6 +2389,7 @@ model TournamentPlayer {
   user          User?                  @relation("TournamentPlayers", fields: [userId], references: [id])
   registrations CategoryRegistration[]
   pairMembers   TournamentPairMember[]
+  soloRequests  TournamentRegistrationRequest[]
 
   @@map("tournament_players")
 }
@@ -2420,6 +2427,45 @@ model TournamentPairMember {
   @@map("tournament_pair_members")
 }
 
+enum TournamentDrawType {
+  PAIR
+  GROUP
+  BRACKET
+  COURT
+}
+
+enum TournamentDrawStatus {
+  DRAFT
+  APPLIED
+}
+
+// A random draw made on the server. A DRAFT changes nothing until the host
+// applies it; an APPLIED row is the record of who drew what, and when.
+// `config` / `result` are snapshots, so the record outlives edited players.
+model TournamentDraw {
+  id           String               @id @default(cuid())
+  tournamentId String
+  categoryId   String?
+  type         TournamentDrawType
+  status       TournamentDrawStatus @default(DRAFT)
+  config       Json
+  result       Json
+  attempt      Int                  @default(1) // Draws made since the last applied one, this included; for BRACKET, all so far
+  publishedAt  DateTime? // Shown on the public results page since (PAIR only)
+  createdById  String?
+  createdAt    DateTime             @default(now())
+  appliedAt    DateTime?
+
+  // Relations
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  category   Category?  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  createdBy  User?      @relation("TournamentDrawCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([categoryId, type, status])
+  @@index([tournamentId])
+  @@map("tournament_draws")
+}
+
 enum TournamentRegistrationStatus {
   PENDING
   APPROVED
@@ -2443,7 +2489,11 @@ model TournamentRegistrationRequest {
   response               String? // Organizer note / rejection reason
   reviewedById           String?
   reviewedAt             DateTime?
-  categoryRegistrationId String?                      @unique // Set on approval
+  categoryRegistrationId String?                      @unique // Set on approval, except for solo requests
+  isSolo                 Boolean                      @default(false) // Signed up alone for a doubles category
+  // Solo requests: the roster entry approval created. Their team is whichever
+  // one holds this player now, so it stays right however the team was made.
+  tournamentPlayerId     String?
   createdAt              DateTime                     @default(now())
   updatedAt              DateTime                     @updatedAt
 
@@ -2452,7 +2502,9 @@ model TournamentRegistrationRequest {
   category             Category              @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   user                 User                  @relation("TournamentRegistrationRequester", fields: [userId], references: [id], onDelete: Cascade)
   categoryRegistration CategoryRegistration? @relation(fields: [categoryRegistrationId], references: [id], onDelete: SetNull)
+  tournamentPlayer     TournamentPlayer?     @relation(fields: [tournamentPlayerId], references: [id], onDelete: SetNull)
 
+  @@index([tournamentPlayerId])
   @@index([tournamentId, status])
   @@index([categoryId, status])
   @@index([userId])

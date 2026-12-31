@@ -60,5 +60,9 @@ describe('TournamentRegistrationNotifier', () => {
       action: 'tournament_registration_withdrawn',
       tournamentId: 't1',
     });
+    // Only reviewers can open the review queue.
+    expect(
+      calls.map((call) => (call[4] as { manage: boolean }).manage)
+    ).toEqual([true, true, false]);
   });
 });

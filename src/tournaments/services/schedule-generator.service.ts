@@ -8,6 +8,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { MatchStatus } from '@prisma/client';
 import { GenerateScheduleDto } from '../dto/schedule-generation.dto';
 import { UpdateMatchAssignmentDto } from '../dto/update-match-assignment.dto';
+import { CourtDrawService } from './court-draw.service';
+import { ScheduleCourtRulesService } from './schedule-court-rules.service';
 import { ScheduleValidationService } from './schedule-validation.service';
 import { TournamentChangeNotifierService } from './tournament-change-notifier.service';
 import {
@@ -99,6 +101,8 @@ export class ScheduleGeneratorService {
     private prisma: PrismaService,
     private validationService: ScheduleValidationService,
     private algorithmService: ScheduleAlgorithmService,
+    private courtDraws: CourtDrawService,
+    private courtRules: ScheduleCourtRulesService,
     private changeNotifier: TournamentChangeNotifierService
   ) {}
 
@@ -204,6 +208,7 @@ export class ScheduleGeneratorService {
           })),
         })),
         keepScheduledMatches: dto.keepScheduledMatches,
+        randomCourts: dto.randomCourts,
       },
       matches
     );
@@ -219,6 +224,14 @@ export class ScheduleGeneratorService {
         expiresAt,
       },
     });
+
+    if (dto.randomCourts) {
+      await this.courtDraws.startScheduleDraw(
+        tournamentId,
+        generated.id,
+        userId
+      );
+    }
 
     // Build summary
     interface RoundData {
@@ -567,6 +580,8 @@ export class ScheduleGeneratorService {
       },
     });
 
+    await this.courtRules.clear(tournamentId);
+
     return { success: true, clearedCount: result.count };
   }
 
@@ -689,6 +704,7 @@ export class ScheduleGeneratorService {
       // Save all assignments (and any clear) in a single transaction.
       await this.prisma.$transaction(ops);
       void notifyMatchesMoved();
+      await this.afterSave(tournamentId, scheduleId, config, assignments);
 
       // Delete the generated schedule
       await this.generatedScheduleModel.delete({
@@ -705,6 +721,30 @@ export class ScheduleGeneratorService {
       throw new BadRequestException(
         'Failed to save schedule. No changes were made.'
       );
+    }
+  }
+
+  /**
+   * Bookkeeping for later court draws. The schedule is already saved, so a
+   * failure here must not be reported as a failed save.
+   */
+  private async afterSave(
+    tournamentId: string,
+    scheduleId: string,
+    config: GenerateScheduleDto,
+    assignments: MatchAssignment[]
+  ): Promise<void> {
+    try {
+      await this.courtRules.save(tournamentId, config);
+      if (config.randomCourts) {
+        await this.courtDraws.recordScheduleDraw(
+          tournamentId,
+          scheduleId,
+          assignments
+        );
+      }
+    } catch (error) {
+      this.logger.error('Failed to record the court draw', error);
     }
   }
 

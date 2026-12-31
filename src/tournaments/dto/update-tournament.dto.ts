@@ -40,6 +40,11 @@ export class UpdateTournamentDto {
   @IsIn(['NEXT_AVAILABLE', 'ASSIGNED'])
   scheduleType?: string;
 
+  /** NEXT_AVAILABLE: send the next match to a random free court. */
+  @IsOptional()
+  @IsBoolean()
+  randomCourts?: boolean;
+
   @IsOptional()
   @IsIn(['BADMINTON', 'PICKLEBALL'])
   sportType?: string;

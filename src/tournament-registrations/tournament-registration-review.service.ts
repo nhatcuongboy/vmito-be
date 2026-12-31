@@ -19,14 +19,15 @@ import {
 import {
   assertCategoryAcceptingRegistrations,
   assertTournamentReviewable,
+  isDoubles,
 } from './registration-eligibility.helper';
 import {
   REQUEST_INCLUDE,
   categoryCounts,
   findRegisteredUserIds,
   requestUserIds,
-  withPartners,
-  withPartnersOne,
+  withMembers,
+  withMembersOne,
 } from './registration.queries';
 import { TournamentRegistrationNotifier } from './tournament-registration.notifier';
 
@@ -77,7 +78,7 @@ export class TournamentRegistrationReviewService {
       include: REQUEST_INCLUDE,
       orderBy: { createdAt: 'asc' },
     });
-    return withPartners(this.prisma, requests);
+    return withMembers(this.prisma, requests);
   }
 
   async approve(
@@ -109,8 +110,13 @@ export class TournamentRegistrationReviewService {
         assertCategoryAcceptingRegistrations(
           category,
           await categoryCounts(tx, category.id),
-          { ignoreEnabledFlag: true }
+          { ignoreEnabledFlag: true, solo: request.isSolo }
         );
+        if (request.isSolo && !isDoubles(category)) {
+          throw new BadRequestException(
+            'This category does not accept solo registrations'
+          );
+        }
 
         const userIds = requestUserIds(request);
         if ((await findRegisteredUserIds(tx, category.id, userIds)).length) {
@@ -150,25 +156,33 @@ export class TournamentRegistrationReviewService {
           );
         }
 
-        const registration = await this.createCategoryRegistration(
-          tx,
-          tournamentId,
-          category,
-          players
-        );
+        // A solo player joins the roster only. The team comes later, from a
+        // pair draw or from the organizer.
+        const link = request.isSolo
+          ? { tournamentPlayerId: players[0].id }
+          : {
+              categoryRegistrationId: (
+                await this.createCategoryRegistration(
+                  tx,
+                  tournamentId,
+                  category,
+                  players
+                )
+              ).id,
+            };
 
         return this.markReviewed(tx, requestId, {
           status: TournamentRegistrationStatus.APPROVED,
           response: dto.response,
           reviewerId: userId,
-          categoryRegistrationId: registration.id,
+          link,
         });
       },
       { timeout: 30000, maxWait: 10000 }
     );
 
     await this.notifyReviewed(tournament.name, approved, true);
-    return withPartnersOne(this.prisma, approved);
+    return withMembersOne(this.prisma, approved);
   }
 
   async reject(
@@ -190,7 +204,7 @@ export class TournamentRegistrationReviewService {
       reviewerId: userId,
     });
     await this.notifyReviewed(tournament.name, rejected, false);
-    return withPartnersOne(this.prisma, rejected);
+    return withMembersOne(this.prisma, rejected);
   }
 
   private async assertParticipantsAccess(
@@ -238,7 +252,9 @@ export class TournamentRegistrationReviewService {
       status: TournamentRegistrationStatus;
       response?: string;
       reviewerId: string;
-      categoryRegistrationId?: string;
+      link?:
+        | { categoryRegistrationId: string }
+        | { tournamentPlayerId: string };
     }
   ) {
     const { count } = await db.tournamentRegistrationRequest.updateMany({
@@ -248,9 +264,7 @@ export class TournamentRegistrationReviewService {
         response: input.response?.trim() || null,
         reviewedById: input.reviewerId,
         reviewedAt: new Date(),
-        ...(input.categoryRegistrationId && {
-          categoryRegistrationId: input.categoryRegistrationId,
-        }),
+        ...input.link,
       },
     });
     if (count === 0) {
@@ -343,6 +357,7 @@ export class TournamentRegistrationReviewService {
         requesterId: request.userId,
         requesterName: request.user.name,
         partnerUserIds: request.partnerUserIds,
+        isSolo: request.isSolo,
       },
       approved,
       request.response

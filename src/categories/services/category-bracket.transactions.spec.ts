@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { CategoriesService } from '../categories.service';
 import { CATEGORY_SERVICE_PROVIDERS } from '../categories.providers';
+import { NotificationsService } from '../../notifications/notifications.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { TournamentsGateway } from '../../tournaments/realtime/tournaments.gateway';
 import { TournamentAccessService } from '../../common/tournament-access/tournament-access.service';
@@ -19,6 +20,7 @@ async function buildService(db: FakeCategoryDb) {
   const moduleRef = await Test.createTestingModule({
     providers: [
       ...CATEGORY_SERVICE_PROVIDERS,
+      { provide: NotificationsService, useValue: {} },
       { provide: PrismaService, useValue: db },
       {
         provide: TournamentsGateway,

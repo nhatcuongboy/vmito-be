@@ -9,7 +9,9 @@ import { TournamentRegistrationStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubmitRegistrationDto } from './dto/submit-registration.dto';
 import {
+  acceptsSolo,
   assertCategoryAcceptingRegistrations,
+  assertSoloRoster,
   assertTournamentAcceptingRegistrations,
   categoryClosedReason,
   normalizeRoster,
@@ -19,11 +21,14 @@ import {
   MY_REQUEST_INCLUDE,
   REQUEST_INCLUDE,
   categoryCounts,
+  countWaitingSolos,
   findPendingConflict,
   findRegisteredUserIds,
-  withPartners,
-  withPartnersOne,
+  findWaitingSoloConflict,
+  withMembers,
+  withMembersOne,
 } from './registration.queries';
+import { SoloWithdrawalService } from './solo-withdrawal.service';
 import { TournamentRegistrationNotifier } from './tournament-registration.notifier';
 
 const MY_REQUESTS_LIMIT = 200;
@@ -37,7 +42,8 @@ const MY_REQUESTS_LIMIT = 200;
 export class TournamentRegistrationsService {
   constructor(
     private prisma: PrismaService,
-    private notifier: TournamentRegistrationNotifier
+    private notifier: TournamentRegistrationNotifier,
+    private soloWithdrawal: SoloWithdrawalService
   ) {}
 
   async getRegistrationInfo(tournamentId: string) {
@@ -59,6 +65,7 @@ export class TournamentRegistrationsService {
             teamSize: true,
             registrationEnabled: true,
             maxRegistrations: true,
+            allowSoloRegistration: true,
             _count: { select: { registrations: true, matches: true } },
           },
         },
@@ -67,6 +74,7 @@ export class TournamentRegistrationsService {
     if (!tournament) throw new NotFoundException('Tournament not found');
 
     const closedReason = tournamentClosedReason(tournament);
+    const waiting = await countWaitingSolos(this.prisma, tournament.categories);
     return {
       tournamentId: tournament.id,
       registrationOpen: tournament.registrationOpen,
@@ -74,15 +82,29 @@ export class TournamentRegistrationsService {
       isAccepting: closedReason === null,
       closedReason,
       categories: tournament.categories.map(({ _count, ...category }) => {
-        const categoryReason = categoryClosedReason(category, {
+        const counts = {
           matchCount: _count.matches,
           registrationCount: _count.registrations,
-        });
+          waitingSoloCount: waiting.get(category.id) ?? 0,
+        };
+        const teamReason =
+          closedReason ?? categoryClosedReason(category, counts);
+        const solo = acceptsSolo(category);
+        const isAcceptingSolo =
+          solo &&
+          closedReason === null &&
+          categoryClosedReason(category, counts, { solo: true }) === null;
+        const isAcceptingTeams = teamReason === null;
+        const isAccepting = isAcceptingTeams || isAcceptingSolo;
         return {
           ...category,
+          allowSoloRegistration: solo,
           registrationCount: _count.registrations,
-          isAccepting: closedReason === null && categoryReason === null,
-          closedReason: closedReason ?? categoryReason,
+          waitingSoloCount: counts.waitingSoloCount,
+          isAcceptingTeams,
+          isAcceptingSolo,
+          isAccepting,
+          closedReason: isAccepting ? null : teamReason,
         };
       }),
     };
@@ -116,15 +138,22 @@ export class TournamentRegistrationsService {
     }
     assertCategoryAcceptingRegistrations(
       category,
-      await categoryCounts(this.prisma, category.id)
+      await categoryCounts(this.prisma, category.id),
+      { solo: dto.solo }
     );
 
-    const roster = normalizeRoster(
-      category,
-      userId,
-      dto.partnerUserIds,
-      dto.guestPartnerNames
-    );
+    const isSolo = dto.solo === true;
+    if (isSolo) {
+      assertSoloRoster(category, dto.partnerUserIds, dto.guestPartnerNames);
+    }
+    const roster = isSolo
+      ? { partnerUserIds: [], guestPartnerNames: [] }
+      : normalizeRoster(
+          category,
+          userId,
+          dto.partnerUserIds,
+          dto.guestPartnerNames
+        );
     const participantIds = [userId, ...roster.partnerUserIds];
 
     const users = await this.prisma.user.findMany({
@@ -150,6 +179,13 @@ export class TournamentRegistrationsService {
         'You or your partner are already registered in this category'
       );
     }
+    if (
+      await findWaitingSoloConflict(this.prisma, category.id, participantIds)
+    ) {
+      throw new ConflictException(
+        'You or your partner are already waiting for a partner in this category'
+      );
+    }
 
     const request = await this.prisma.tournamentRegistrationRequest.create({
       data: {
@@ -158,6 +194,7 @@ export class TournamentRegistrationsService {
         userId,
         partnerUserIds: roster.partnerUserIds,
         guestPartnerNames: roster.guestPartnerNames,
+        isSolo,
         phone: dto.phone?.trim() || null,
         message: dto.message?.trim() || null,
       },
@@ -176,7 +213,7 @@ export class TournamentRegistrationsService {
       },
       tournament.hostId
     );
-    return withPartnersOne(this.prisma, request);
+    return withMembersOne(this.prisma, request);
   }
 
   /** Requests the user made or was named as a partner in. */
@@ -189,7 +226,7 @@ export class TournamentRegistrationsService {
       include: REQUEST_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
-    return withPartners(this.prisma, requests);
+    return withMembers(this.prisma, requests);
   }
 
   /**
@@ -207,9 +244,13 @@ export class TournamentRegistrationsService {
       orderBy: { createdAt: 'desc' },
       take: MY_REQUESTS_LIMIT,
     });
-    return withPartners(this.prisma, requests);
+    return withMembers(this.prisma, requests);
   }
 
+  /**
+   * Cancels a pending request, or withdraws an approved solo player who has no
+   * partner yet. Once in a team, only the organizer can take them out.
+   */
   async cancel(tournamentId: string, requestId: string, userId: string) {
     const request = await this.prisma.tournamentRegistrationRequest.findUnique({
       where: { id: requestId },
@@ -220,6 +261,9 @@ export class TournamentRegistrationsService {
     }
     if (request.userId !== userId) {
       throw new ForbiddenException('You can only cancel your own request');
+    }
+    if (request.isSolo && request.status === 'APPROVED') {
+      return this.soloWithdrawal.withdraw(request);
     }
     if (request.status !== TournamentRegistrationStatus.PENDING) {
       throw new BadRequestException('Only pending requests can be cancelled');
@@ -241,6 +285,6 @@ export class TournamentRegistrationsService {
       },
       request.tournament.hostId
     );
-    return withPartnersOne(this.prisma, cancelled);
+    return withMembersOne(this.prisma, cancelled);
   }
 }

@@ -13,8 +13,44 @@ type TournamentGate = Pick<
 
 type CategoryGate = Pick<
   Category,
-  'registrationEnabled' | 'maxRegistrations' | 'registrationMode' | 'teamSize'
+  | 'registrationEnabled'
+  | 'maxRegistrations'
+  | 'registrationMode'
+  | 'teamSize'
+  | 'allowSoloRegistration'
 >;
+
+export interface CategoryCounts {
+  matchCount: number;
+  registrationCount: number;
+  /** Approved solo players without a team yet. */
+  waitingSoloCount: number;
+}
+
+export interface CategoryClosedOptions {
+  ignoreEnabledFlag?: boolean;
+  /** Asking on behalf of one player rather than a whole team. */
+  solo?: boolean;
+}
+
+/** Partners are drawn for teams of two only. */
+export function acceptsSolo(
+  category: Pick<
+    Category,
+    'allowSoloRegistration' | 'registrationMode' | 'teamSize'
+  >
+): boolean {
+  return category.allowSoloRegistration && isDoubles(category);
+}
+
+export function isDoubles(
+  category: Pick<Category, 'registrationMode' | 'teamSize'>
+): boolean {
+  return (
+    category.registrationMode === CategoryRegistrationMode.TEAM &&
+    category.teamSize === 2
+  );
+}
 
 /** Why a tournament currently refuses new requests, or null when it accepts them. */
 export function tournamentClosedReason(
@@ -60,11 +96,14 @@ export function assertTournamentReviewable(
 /**
  * A category that already has matches is locked: adding entrants would not be
  * reflected in its groups/bracket, so its existing results stay untouched.
+ *
+ * Two waiting solo players hold one slot. With an odd number of them, the last
+ * slot is half taken: closed to a new team, open to one more solo player.
  */
 export function categoryClosedReason(
   category: CategoryGate,
-  counts: { matchCount: number; registrationCount: number },
-  options: { ignoreEnabledFlag?: boolean } = {}
+  counts: CategoryCounts,
+  options: CategoryClosedOptions = {}
 ): string | null {
   if (!options.ignoreEnabledFlag && !category.registrationEnabled) {
     return 'This category is not accepting registrations';
@@ -74,7 +113,11 @@ export function categoryClosedReason(
   }
   if (
     category.maxRegistrations !== null &&
-    counts.registrationCount >= category.maxRegistrations
+    counts.registrationCount +
+      (options.solo
+        ? Math.floor(counts.waitingSoloCount / 2)
+        : Math.ceil(counts.waitingSoloCount / 2)) >=
+      category.maxRegistrations
   ) {
     return 'This category is full';
   }
@@ -83,8 +126,8 @@ export function categoryClosedReason(
 
 export function assertCategoryAcceptingRegistrations(
   category: CategoryGate,
-  counts: { matchCount: number; registrationCount: number },
-  options: { ignoreEnabledFlag?: boolean } = {}
+  counts: CategoryCounts,
+  options: CategoryClosedOptions = {}
 ): void {
   const reason = categoryClosedReason(category, counts, options);
   if (reason) throw new BadRequestException(reason);
@@ -93,6 +136,24 @@ export function assertCategoryAcceptingRegistrations(
 export interface NormalizedRoster {
   partnerUserIds: string[];
   guestPartnerNames: string[];
+}
+
+/** A solo request carries nobody else and needs a category that takes them. */
+export function assertSoloRoster(
+  category: Parameters<typeof acceptsSolo>[0],
+  partnerUserIds: string[] = [],
+  guestPartnerNames: string[] = []
+): void {
+  if (!acceptsSolo(category)) {
+    throw new BadRequestException(
+      'This category does not accept solo registrations'
+    );
+  }
+  if (partnerUserIds.length > 0 || guestPartnerNames.length > 0) {
+    throw new BadRequestException(
+      'A solo registration cannot include partners'
+    );
+  }
 }
 
 /**

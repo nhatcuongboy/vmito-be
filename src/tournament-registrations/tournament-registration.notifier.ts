@@ -12,6 +12,7 @@ interface RequestContext {
   requesterId: string;
   requesterName: string;
   partnerUserIds: string[];
+  isSolo?: boolean;
 }
 
 /** Best-effort notifications for the self-registration flow — never throws. */
@@ -55,12 +56,11 @@ export class TournamentRegistrationNotifier {
       categoryName: ctx.categoryName,
       tournamentName: ctx.tournamentName,
     });
-    const recipients = new Set([
-      ...(await this.reviewerIds(ctx, hostId)),
-      ...ctx.partnerUserIds,
-    ]);
-    for (const userId of recipients) {
-      await this.send(userId, title, message, ctx, action);
+    const reviewers = await this.reviewerIds(ctx, hostId);
+    for (const userId of new Set([...reviewers, ...ctx.partnerUserIds])) {
+      // Clients open the review queue for reviewers, the public page otherwise.
+      const manage = reviewers.has(userId);
+      await this.send(userId, title, message, ctx, action, { manage });
     }
   }
 
@@ -75,7 +75,9 @@ export class TournamentRegistrationNotifier {
       ? 'Tournament registration approved'
       : 'Tournament registration rejected';
     const message = approved
-      ? `Your registration for ${ctx.categoryName} in ${ctx.tournamentName} was approved.`
+      ? ctx.isSolo
+        ? `Your solo registration for ${ctx.categoryName} in ${ctx.tournamentName} was approved. The organizer will find you a partner.`
+        : `Your registration for ${ctx.categoryName} in ${ctx.tournamentName} was approved.`
       : `Your registration for ${ctx.categoryName} in ${ctx.tournamentName} was rejected.`;
 
     for (const userId of recipients) {
@@ -85,9 +87,11 @@ export class TournamentRegistrationNotifier {
         message,
         ctx,
         approved
-          ? 'tournament_registration_approved'
+          ? ctx.isSolo
+            ? 'tournament_registration_solo_approved'
+            : 'tournament_registration_approved'
           : 'tournament_registration_rejected',
-        response
+        response ? { response } : {}
       );
     }
   }
@@ -116,7 +120,7 @@ export class TournamentRegistrationNotifier {
     message: string,
     ctx: RequestContext,
     action: string,
-    response?: string | null
+    extra: { response?: string; manage?: boolean } = {}
   ) {
     await this.safe(() =>
       this.notifications.createForUser(
@@ -132,7 +136,7 @@ export class TournamentRegistrationNotifier {
           categoryName: ctx.categoryName,
           requesterId: ctx.requesterId,
           requesterName: ctx.requesterName,
-          ...(response ? { response } : {}),
+          ...extra,
         },
         { dedupeKey: `${action}:${ctx.requestId}:${userId}` }
       )
