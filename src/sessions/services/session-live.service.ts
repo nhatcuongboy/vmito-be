@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SessionAccessService } from '../../common/session-access/session-access.service';
 import {
-  hideOtherPlayerCodes,
+  hideOtherPlayerContacts,
   type IPlayerViewer,
 } from '../../common/utils/player-code.utils';
 
@@ -113,7 +113,7 @@ export class SessionLiveService {
     return {
       session: {
         ...session,
-        players: hideOtherPlayerCodes(session.players, viewer, canManage),
+        players: hideOtherPlayerContacts(session.players, viewer, canManage),
       },
       statistics: stats,
     };
@@ -158,7 +158,7 @@ export class SessionLiveService {
       },
     });
 
-    return hideOtherPlayerCodes(
+    return hideOtherPlayerContacts(
       players,
       viewer,
       await this.sessionAccess.canViewAsHost(session, viewer)

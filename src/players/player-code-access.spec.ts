@@ -1,6 +1,8 @@
 import { ForbiddenException } from '@nestjs/common';
+import { hideOtherPlayerContacts } from '../common/utils/player-code.utils';
 import { SessionAccessService } from '../common/session-access/session-access.service';
 import { SessionLiveService } from '../sessions/services/session-live.service';
+import { SessionQueueService } from '../sessions/services/session-queue.service';
 import { SessionsService } from '../sessions/sessions.service';
 import { PlayersService } from './players.service';
 import { PlayerSessionStateService } from './services/player-session-state.service';
@@ -33,9 +35,12 @@ const session = {
 };
 
 const codesOf = (rows: { joinCode: string }[]) => rows.map((r) => r.joinCode);
+const phonesOf = (rows: { phone: string | null }[]) => rows.map((r) => r.phone);
 const ALL = ['code-an', 'code-guest', 'code-binh'];
+const ALL_PHONES = ['phone-an', 'phone-guest', 'phone-binh'];
+const NO_PHONES = [null, null, null];
 
-describe('who receives a player code', () => {
+describe('who receives a player code and phone', () => {
   const prisma = {
     session: {
       findFirst: jest.fn().mockResolvedValue(session),
@@ -57,6 +62,7 @@ describe('who receives a player code', () => {
   };
   const access = new SessionAccessService(prisma as never, {} as never);
   const live = new SessionLiveService(prisma as never, access);
+  const queue = new SessionQueueService(prisma as never, {} as never, access);
   const state = new PlayerSessionStateService(
     prisma as never,
     ...([{}, {}, {}, {}] as never as [never, never, never, never])
@@ -85,6 +91,42 @@ describe('who receives a player code', () => {
     expect(codesOf(await live.getPlayers('s1', viewer))).toEqual(expected);
   });
 
+  it.each([
+    ['a stranger', { userId: 'x' }, NO_PHONES],
+    ['another player', { userId: 'u-binh' }, [null, null, 'phone-binh']],
+    [
+      'a player who registered a guest',
+      { userId: 'u-an' },
+      ['phone-an', 'phone-guest', null],
+    ],
+    ['the host', { userId: 'host' }, ALL_PHONES],
+    ['a co-host', { userId: 'cohost' }, ALL_PHONES],
+    ['an admin', { userId: 'x', role: 'ADMIN' }, ALL_PHONES],
+  ])('phones in the live reads: %s', async (_name, viewer, expected) => {
+    const status = await live.getStatus('s1', viewer);
+    const waits = await queue.getWaitTimeStats('s1', viewer);
+
+    expect(phonesOf(await live.getPlayers('s1', viewer))).toEqual(expected);
+    expect(phonesOf(status.session.players)).toEqual(expected);
+    expect(phonesOf(waits.waitingPlayers)).toEqual(expected);
+    expect(phonesOf(waits.playingPlayers)).toEqual(expected);
+  });
+
+  it('wait times: no code for a stranger, all of them for the host', async () => {
+    const asOther = await queue.getWaitTimeStats('s1', { userId: 'x' });
+    const asHost = await queue.getWaitTimeStats('s1', { userId: 'host' });
+
+    expect(JSON.stringify(asOther)).not.toMatch(/(phone|code|qr)-/);
+    expect(asOther.stats).toEqual(asHost.stats);
+    expect(codesOf(asHost.waitingPlayers)).toEqual(ALL);
+  });
+
+  it('does not add a phone key to rows that never loaded it', () => {
+    const [row] = hideOtherPlayerContacts([{ userId: 'u' }], undefined, false);
+
+    expect(row).toEqual({ userId: 'u', joinCode: '' });
+  });
+
   it('gives a player their own code and those of guests they registered', async () => {
     const viewer = { userId: 'u-an' };
 
@@ -102,7 +144,12 @@ describe('who receives a player code', () => {
     const asOther = await playersService.findOne('an', { userId: 'u-binh' });
 
     expect(asHost.joinCode).toBe('code-an');
-    expect(asOther).toMatchObject({ joinCode: '', qrCodeData: null });
+    expect(asHost.phone).toBe('phone-an');
+    expect(asOther).toMatchObject({
+      joinCode: '',
+      qrCodeData: null,
+      phone: null,
+    });
   });
 
   it('guest lookup needs the matching code to show the phone and code', async () => {
