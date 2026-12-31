@@ -1,6 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { SessionsService } from './sessions.service';
+import { SessionCourtSyncService } from './services/session-court-sync.service';
 import { SessionInputService } from './services/session-input.service';
+import { SessionUpdateService } from './services/session-update.service';
 import { SessionLocationType } from './dto/create-session.dto';
 
 type LocationResolver = (
@@ -45,7 +46,7 @@ const getResolver = (service: SessionInputService): LocationResolver => {
     typedService.resolveSessionLocation(input, prismaClient);
 };
 
-describe('SessionsService session location resolver', () => {
+describe('SessionInputService session location resolver', () => {
   const venueClient = {
     findUnique: jest.fn(),
     create: jest.fn(),
@@ -158,7 +159,7 @@ describe('SessionsService session location resolver', () => {
   });
 });
 
-describe('SessionsService location updates', () => {
+describe('SessionUpdateService location updates', () => {
   const existingSession = {
     id: 'session-1',
     hostId: 'host-1',
@@ -185,25 +186,12 @@ describe('SessionsService location updates', () => {
     const venue = { findUnique: jest.fn(), create: jest.fn() };
     const gateway = { notifySessionUpdate: jest.fn() };
     const prisma = { session, venue } as never;
-    // Only the update path's collaborators are real; the facade's other
-    // delegates are unused here.
-    const service = new SessionsService(
+    const service = new SessionUpdateService(
       prisma,
-      undefined as never,
-      gateway as never,
-      undefined as never,
       { assertAccess: jest.fn().mockResolvedValue(undefined) } as never,
       new SessionInputService(prisma),
-      undefined as never,
-      undefined as never,
-      undefined as never,
-      undefined as never,
-      undefined as never,
-      undefined as never,
-      undefined as never,
-      undefined as never,
-      undefined as never,
-      undefined as never,
+      new SessionCourtSyncService(prisma),
+      gateway as never,
       { scheduleChanged: jest.fn() } as never
     );
     return { service, session, venue };

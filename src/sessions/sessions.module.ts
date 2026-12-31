@@ -9,6 +9,12 @@ import { UserImagesModule } from '../user-images/user-images.module';
 import { SessionExpensesModule } from './expenses/session-expenses.module';
 import { SessionSchedulerService } from './session-scheduler.service';
 import { SessionInputService } from './services/session-input.service';
+import { SessionDetailService } from './services/session-detail.service';
+import { SessionCreateService } from './services/session-create.service';
+import { SessionUpdateService } from './services/session-update.service';
+import { SessionCourtSyncService } from './services/session-court-sync.service';
+import { SessionDeleteService } from './services/session-delete.service';
+import { SessionBulkEditService } from './services/session-bulk-edit.service';
 import { SessionListingService } from './services/session-listing.service';
 import { SessionDiscoveryService } from './services/session-discovery.service';
 import { SessionSuggestionsService } from './services/session-suggestions.service';
@@ -50,6 +56,12 @@ import { RecommendationsModule } from '../recommendations/recommendations.module
     SessionsService,
     SessionSchedulerService,
     SessionInputService,
+    SessionDetailService,
+    SessionCreateService,
+    SessionUpdateService,
+    SessionCourtSyncService,
+    SessionDeleteService,
+    SessionBulkEditService,
     SessionListingService,
     SessionDiscoveryService,
     SessionSuggestionsService,

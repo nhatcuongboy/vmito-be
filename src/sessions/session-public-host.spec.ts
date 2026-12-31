@@ -1,7 +1,7 @@
+import { SessionDetailService } from './services/session-detail.service';
 import { SessionDiscoveryService } from './services/session-discovery.service';
 import { SessionListingService } from './services/session-listing.service';
 import { SessionRecommendationsService } from './services/session-recommendations.service';
-import { SessionsService } from './sessions.service';
 
 type THostArgs = {
   include: { host: { select: Record<string, boolean> } };
@@ -37,9 +37,10 @@ const hostSelects = (query: jest.Mock) =>
 describe('public session host: email is not loaded, the key stays', () => {
   it('detail', async () => {
     const findFirst = jest.fn().mockResolvedValue(session);
-    const service = new (SessionsService as unknown as new (
-      prisma: unknown
-    ) => SessionsService)({ session: { findFirst } });
+    const service = new SessionDetailService(
+      { session: { findFirst } } as never,
+      undefined as never
+    );
 
     const result = await service.findOne('s1');
 

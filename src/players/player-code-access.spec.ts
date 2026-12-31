@@ -2,10 +2,10 @@ import { ForbiddenException } from '@nestjs/common';
 import { RefreshableOptionalJwtAuthGuard } from '../auth/guards/refreshable-optional-jwt-auth.guard';
 import { hideOtherPlayerContacts } from '../common/utils/player-code.utils';
 import { SessionAccessService } from '../common/session-access/session-access.service';
+import { SessionDetailService } from '../sessions/services/session-detail.service';
 import { SessionLiveService } from '../sessions/services/session-live.service';
 import { SessionQueueService } from '../sessions/services/session-queue.service';
 import { SessionsController } from '../sessions/sessions.controller';
-import { SessionsService } from '../sessions/sessions.service';
 import { PlayersService } from './players.service';
 import { PlayerSessionStateService } from './services/player-session-state.service';
 
@@ -63,19 +63,19 @@ describe('who receives a player code and phone', () => {
     },
   };
   const access = new SessionAccessService(prisma as never, {} as never);
+  const sessions = new SessionDetailService(prisma as never, access);
   const live = new SessionLiveService(prisma as never, access);
   const queue = new SessionQueueService(prisma as never, {} as never, access);
   const state = new PlayerSessionStateService(
     prisma as never,
     ...([{}, {}, {}, {}] as never as [never, never, never, never])
   );
-  // Facades: only these two collaborators are used by the reads under test.
+  // Facade: only these two collaborators are used by the reads under test.
   const facade = <T>(target: { prototype: T }): T =>
     Object.assign(Object.create(target.prototype as object) as object, {
       prisma,
       sessionAccess: access,
     }) as T;
-  const sessions = facade<SessionsService>(SessionsService);
   const playersService = facade<PlayersService>(PlayersService);
 
   it.each([
