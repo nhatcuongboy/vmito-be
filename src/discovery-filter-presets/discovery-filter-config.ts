@@ -91,9 +91,9 @@ export function validateDiscoveryFilterConfig(
       if (
         key === 'date' &&
         value !== null &&
-        (!/^\d{4}-\d{2}-\d{2}$/.test(value as string) ||
-          Number.isNaN(Date.parse(value as string)) ||
-          new Date(value as string).toISOString().slice(0, 10) !== value)
+        (!/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+          Number.isNaN(Date.parse(value)) ||
+          new Date(value).toISOString().slice(0, 10) !== value)
       )
         invalid();
     } else if (arrays.has(key)) {
