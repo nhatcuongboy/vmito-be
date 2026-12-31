@@ -6,6 +6,12 @@ import {
 } from '@prisma/client';
 import { ForbiddenException } from '@nestjs/common';
 import { ChatService } from './chat.service';
+import { ChatAccessService } from './services/chat-access.service';
+import { ChatSessionService } from './services/chat-session.service';
+import { ChatContactsService } from './services/chat-contacts.service';
+import { ChatRequestsService } from './services/chat-requests.service';
+import { ChatDirectService } from './services/chat-direct.service';
+import { ChatBlocksService } from './services/chat-blocks.service';
 import {
   STREAM_PERMISSION,
   VMITO_ACTIVE_PERMISSIONS,
@@ -95,13 +101,34 @@ describe('ChatService', () => {
     unblockUser: jest.fn(),
     deleteUserData: jest.fn(),
   };
-  const service = new ChatService(
+  const access = new ChatAccessService(
     prisma as never,
     config as never,
     featureFlags as never,
-    notifications as never,
-    stream as never,
-    {} as never
+    stream as never
+  );
+  const service = new ChatService(
+    new ChatSessionService(
+      prisma as never,
+      featureFlags as never,
+      stream as never,
+      access
+    ),
+    new ChatContactsService(
+      prisma as never,
+      featureFlags as never,
+      stream as never,
+      {} as never,
+      access
+    ),
+    new ChatRequestsService(
+      prisma as never,
+      notifications as never,
+      stream as never,
+      access
+    ),
+    new ChatDirectService(prisma as never, stream as never, access),
+    new ChatBlocksService(prisma as never, stream as never, access)
   );
 
   beforeEach(() => {
