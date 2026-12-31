@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { MatchStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
@@ -6,6 +6,10 @@ import {
   buildBracketSlots,
   buildFormatForRound,
 } from './bracket-layout';
+import {
+  assertBracketNotPlayed,
+  eliminationMatchesWhere,
+} from './bracket-played.guard';
 import { CategoryAccessService } from './category-access.service';
 
 const BRACKET_MATCH_INCLUDE = {
@@ -35,7 +39,8 @@ export class CategorySingleEliminationService {
   /**
    * Replace the category's elimination matches with a fresh single-elimination
    * bracket seeded from `registrationIds` (null = BYE). BYE matches finish at
-   * once and their winner is placed in round two.
+   * once and their winner is placed in round two. Refuses once the existing
+   * bracket has a live or scored match.
    *
    * Returns the matches as created, in match-number order: round-two matches
    * are created before BYE winners are placed, so their `participants` are
@@ -55,9 +60,10 @@ export class CategorySingleEliminationService {
     const formatForRound = buildFormatForRound(category);
 
     return this.prisma.$transaction(async (tx) => {
-      // Delete any existing elimination matches
+      // Delete any existing elimination matches, unless they were played
+      await assertBracketNotPlayed(tx, categoryId);
       await tx.categoryMatch.deleteMany({
-        where: { categoryId, groupId: null, round: { not: 'GROUP' } },
+        where: eliminationMatchesWhere(categoryId),
       });
 
       let globalMatchNumber =
@@ -258,29 +264,11 @@ export class CategorySingleEliminationService {
       return true;
     }, BRACKET_TRANSACTION_OPTIONS);
   }
+
   /** Take every team out of the bracket, keeping the matches' court and time. */
   private async emptyBracket(tx: Prisma.TransactionClient, categoryId: string) {
-    const bracket = {
-      categoryId,
-      groupId: null,
-      round: { not: 'GROUP' },
-    } satisfies Prisma.CategoryMatchWhereInput;
-    const played = await tx.categoryMatch.count({
-      where: {
-        ...bracket,
-        OR: [
-          { status: MatchStatus.IN_PROGRESS },
-          { AND: [{ score: { not: null } }, { score: { not: 'BYE' } }] },
-        ],
-      },
-    });
-    if (played > 0) {
-      throw new BadRequestException({
-        code: 'HAS_SCORED_ELIMINATION',
-        message:
-          'Cannot redraw the playoff bracket after a playoff match has been started or scored',
-      });
-    }
+    await assertBracketNotPlayed(tx, categoryId);
+    const bracket = eliminationMatchesWhere(categoryId);
     await tx.categoryMatchParticipant.deleteMany({ where: { match: bracket } });
     await tx.categoryMatch.updateMany({
       where: { ...bracket, score: 'BYE' },

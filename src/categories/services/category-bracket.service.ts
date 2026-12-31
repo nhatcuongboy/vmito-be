@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Category, CategoryFormat, MatchStatus, Prisma } from '@prisma/client';
+import { Category, CategoryFormat, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PARTICIPANTS_WITH_ROSTER } from '../category-includes';
 import {
@@ -13,6 +13,10 @@ import {
   determineRoundNames,
   nextPowerOf2,
 } from './bracket-layout';
+import {
+  assertBracketNotPlayed,
+  eliminationMatchesWhere,
+} from './bracket-played.guard';
 import { CategoryAccessService } from './category-access.service';
 import { CategoryGroupsService } from './category-groups.service';
 import { CategoryDoubleEliminationService } from './category-double-elimination.service';
@@ -366,34 +370,13 @@ export class CategoryBracketService {
       );
     }
 
-    // Never overwrite a bracket that has already been played: block the rebuild
-    // if any elimination match is in progress or carries a real result. Auto-BYE
-    // matches (status FINISHED, score 'BYE') are not "played" — they're just
-    // seeding artefacts, so they must not block regeneration.
-    const scored = await this.prisma.categoryMatch.count({
-      where: {
-        categoryId,
-        groupId: null,
-        round: { not: 'GROUP' },
-        OR: [
-          { status: MatchStatus.IN_PROGRESS },
-          { AND: [{ score: { not: null } }, { score: { not: 'BYE' } }] },
-        ],
-      },
-    });
-    if (scored > 0) {
-      throw new BadRequestException({
-        code: 'HAS_SCORED_ELIMINATION',
-        message:
-          'Cannot regenerate the playoff bracket after a playoff match has been started or scored',
-      });
-    }
-
     // Wipe the existing (unscored) shells and rebuild them fresh against the
-    // current advancing-teams configuration, as one atomic swap.
+    // current advancing-teams configuration, as one atomic swap. A bracket that
+    // has already been played is never overwritten.
     await this.prisma.$transaction(async (tx) => {
+      await assertBracketNotPlayed(tx, categoryId);
       await tx.categoryMatch.deleteMany({
-        where: { categoryId, groupId: null, round: { not: 'GROUP' } },
+        where: eliminationMatchesWhere(categoryId),
       });
       await this.createEliminationShells(categoryId, tx);
     }, BRACKET_TRANSACTION_OPTIONS);

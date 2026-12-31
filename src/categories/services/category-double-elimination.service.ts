@@ -6,6 +6,10 @@ import {
   buildBracketSlots,
   buildFormatForRound,
 } from './bracket-layout';
+import {
+  assertBracketNotPlayed,
+  eliminationMatchesWhere,
+} from './bracket-played.guard';
 import { CategoryAccessService } from './category-access.service';
 import { CategoryBracketProgressionService } from './category-bracket-progression.service';
 
@@ -90,9 +94,11 @@ export class CategoryDoubleEliminationService {
   ): Promise<void> {
     const { categoryId, bracketSize, upperRounds, slots, formatForRound } =
       plan;
-    // Wipe any previously generated elimination matches for this category.
+    // Wipe any previously generated elimination matches for this category,
+    // unless they were played.
+    await assertBracketNotPlayed(tx, categoryId);
     await tx.categoryMatch.deleteMany({
-      where: { categoryId, groupId: null, round: { not: 'GROUP' } },
+      where: eliminationMatchesWhere(categoryId),
     });
 
     let globalMatchNumber =
