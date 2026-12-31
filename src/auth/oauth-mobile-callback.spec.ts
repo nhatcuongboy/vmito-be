@@ -41,6 +41,7 @@ describe('mobile OAuth callback', () => {
         accessToken: 'access-token',
         refreshToken: 'refresh-token',
       }),
+      logLogin: jest.fn(),
     } as unknown as AuthService;
     const configService = {
       get: jest.fn().mockReturnValue('https://vmito.com'),
@@ -80,6 +81,7 @@ describe('mobile OAuth callback', () => {
         accessToken: 'access-token',
         refreshToken: 'refresh-token',
       }),
+      logLogin: jest.fn(),
     } as unknown as AuthService;
     const configService = {
       get: jest.fn().mockReturnValue('https://vmito.com'),
