@@ -25,6 +25,9 @@ export class MyUnpaidPaymentsService {
         session: {
           status: { not: SessionStatus.CANCELLED },
           cancelledAt: null,
+          // Removing a session's fee keeps its payment records, but they are
+          // no longer owed.
+          feeConfig: { isNot: null },
         },
       },
       select: {

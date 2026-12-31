@@ -15,6 +15,7 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
+import { SanitizeRichText } from '../../common/utils/rich-text.utils';
 
 export const ARTICLE_LOCALES = ['vi', 'en', 'cn'] as const;
 export type ArticleLocale = (typeof ARTICLE_LOCALES)[number];
@@ -48,6 +49,7 @@ export class CreateArticleDto {
   @MaxLength(320)
   excerpt: string;
 
+  @SanitizeRichText()
   @IsString()
   @MinLength(1)
   content: string;

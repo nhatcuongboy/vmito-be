@@ -18,6 +18,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ClassTuitionPeriod, SportType } from '@prisma/client';
+import { SanitizeRichText } from '../../common/utils/rich-text.utils';
 
 export class ClassScheduleDto {
   @IsInt()
@@ -130,6 +131,7 @@ export class CreateClassDto {
   @IsEnum(SportType)
   sportType: SportType;
 
+  @SanitizeRichText()
   @IsOptional()
   @IsString()
   @MaxLength(5000)

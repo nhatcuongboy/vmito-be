@@ -137,20 +137,51 @@ model BroadcastNotificationDispatchJob {
 /// admin broadcasts only (POST /notifications/guest-devices). Signing in
 /// upserts the same token, which attaches the user.
 model NotificationDevice {
-  id         String   @id @default(cuid())
-  userId     String?
-  token      String   @unique
-  platform   String
-  appVersion String?
-  locale     String?
-  deviceId   String?
-  lastSeenAt DateTime @default(now())
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id                     String   @id @default(cuid())
+  userId                 String?
+  token                  String   @unique
+  platform               String
+  appVersion             String?
+  locale                 String?
+  deviceId               String?
+  // iOS push-to-start token (17.2+): starts a Live Activity while the app is closed
+  liveActivityStartToken String?
+  lastSeenAt             DateTime @default(now())
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 
   user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([userId, deviceId])
   @@map("notification_devices")
+}
+
+enum LiveActivityStatus {
+  STARTING // Started by push; the app has not handed over its update token yet
+  ACTIVE
+  ENDED
+}
+
+/// One iOS Live Activity of a player's session on one installation.
+model LiveActivity {
+  id            String             @id @default(cuid())
+  userId        String
+  sessionId     String // Not a relation: the row must outlive a deleted session to send the final `end`
+  deviceId      String // Installation id, not a NotificationDevice key: those rows are recreated on token rotation
+  pushToken     String?
+  status        LiveActivityStatus @default(ACTIVE)
+  lastPhase     String?
+  lastStateHash String?
+  lastSentAt    DateTime? // `aps.timestamp` of the last push; the next one must be later
+  startedAt     DateTime           @default(now())
+  endedAt       DateTime?
+  updatedAt     DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, deviceId])
+  @@index([status])
+  @@index([userId])
+  @@map("live_activities")
 }

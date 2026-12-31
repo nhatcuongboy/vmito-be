@@ -48,6 +48,7 @@ export class RentalPaymentCoreService {
     await this.access.assertManager(request.venueId, userId, role);
   }
 
+  /** [paidAt] is when the money was sent: now, or when its proof came in. */
   assertPayable(
     request: {
       status: VenueRentalStatus;
@@ -55,7 +56,8 @@ export class RentalPaymentCoreService {
       balanceAmount: number | null;
       depositDueAt: Date | null;
     },
-    purpose: VenueRentalTransactionPurpose
+    purpose: VenueRentalTransactionPurpose,
+    paidAt: Date = new Date()
   ) {
     if (purpose === VenueRentalTransactionPurpose.DEPOSIT) {
       if (!request.depositAmount) {
@@ -64,7 +66,7 @@ export class RentalPaymentCoreService {
       if (
         request.status !== VenueRentalStatus.AWAITING_DEPOSIT ||
         !request.depositDueAt ||
-        request.depositDueAt <= new Date()
+        request.depositDueAt <= paidAt
       ) {
         throw this.conflict('DEPOSIT_EXPIRED', 'Deposit deadline has expired');
       }

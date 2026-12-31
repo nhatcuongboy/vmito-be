@@ -15,7 +15,7 @@ export function buildVenueRentalPaymentsService(
   const refunds = new RentalRefundsService(prisma, access, core);
   const service = new VenueRentalPaymentsService(
     new RentalPaymentSettingsService(prisma, access, core),
-    new RentalPaymentTransactionsService(prisma, access, core),
+    new RentalPaymentTransactionsService(prisma, access, core, refunds),
     refunds,
     new RentalPaymentLifecycleService(prisma, core, refunds)
   );

@@ -16,6 +16,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ClubJoinPolicy, ClubOperationalStatus } from '@prisma/client';
+import { SanitizeRichText } from '../../common/utils/rich-text.utils';
 
 export class ClubScheduleDto {
   @IsInt()
@@ -92,6 +93,7 @@ export class CreateClubDto {
   @IsString()
   hostUserId?: string; // Admin can assign a specific user as the initial ADMIN member
 
+  @SanitizeRichText()
   @IsOptional()
   @IsString()
   @MaxLength(5000)

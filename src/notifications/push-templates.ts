@@ -949,6 +949,18 @@ export const PUSH_TEMPLATES: Record<string, PushTemplate> = {
       zh: '{actorName} 收藏了课程 "{className}"。',
     },
   },
+  class_ended: {
+    title: {
+      vi: 'Lớp học đã kết thúc',
+      en: 'Your class has ended',
+      zh: '课程已结束',
+    },
+    message: {
+      vi: 'Lớp "{className}" đã qua ngày kết thúc nên không còn hiện trong Tìm lớp học. Gia hạn hoặc đóng tuyển sinh nhé.',
+      en: '"{className}" is past its end date and no longer shows in Find classes. Extend it or close enrollment.',
+      zh: '“{className}”已过结束日期，不再显示在找课程中。请延期或停止招生。',
+    },
+  },
   chat_request: {
     title: {
       vi: 'Yêu cầu trò chuyện mới',

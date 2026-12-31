@@ -11,6 +11,7 @@ import { Server, Socket } from 'socket.io';
 import { Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { FavoriteType } from '@prisma/client';
+import { Subject } from 'rxjs';
 
 const FAVORITE_REALTIME_TYPES = new Set<FavoriteType>([
   FavoriteType.SESSION,
@@ -57,6 +58,12 @@ export enum SessionEventType {
   NEW_POST_CREATED = 'new_post_created',
 }
 
+/** A session's data changed; `eventType` is absent for silent changes. */
+export interface SessionChange {
+  sessionId: string;
+  eventType?: SessionEventType;
+}
+
 @WebSocketGateway({
   cors: {
     origin: '*', // Allow all origins for now
@@ -70,6 +77,12 @@ export class SessionsGateway
   server!: Server;
 
   private logger: Logger = new Logger('SessionsGateway');
+
+  /**
+   * Every session change, for server-side listeners such as Live Activities.
+   * Lets them react without the courts and sessions modules importing them.
+   */
+  readonly sessionChanged$ = new Subject<SessionChange>();
 
   constructor(private readonly jwtService: JwtService) {}
 
@@ -251,9 +264,15 @@ export class SessionsGateway
   ) {
     const roomName = `session_${sessionId}`;
     this.server.to(roomName).emit(eventType, { sessionId, ...payload });
+    this.sessionChanged$.next({ sessionId, eventType });
     this.logger.log(
       `Notified ${eventType} for session ${sessionId}${payload ? ` with payload: ${JSON.stringify(payload)}` : ''}`
     );
+  }
+
+  /** For a change no client is told about, so only the server reacts to it. */
+  markSessionChanged(sessionId: string) {
+    this.sessionChanged$.next({ sessionId });
   }
 
   notifyFavoriteUpdate(
